@@ -10,7 +10,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/ever-co/ever-connect-sdk.git",
+    "url": "https://github.com/ever-co/connect-sdk.git",
     "directory": "packages/ts/connect-tools"
   },
   "homepage": "https://github.com/ever-co/ever-connect-sdk/tree/main/packages/ts/connect-tools#readme",
