@@ -2,8 +2,13 @@
 // instance-facing contract with the platform's statuses and problem codes, from in-memory state.
 // Routes come from the contract itself (contracts/generated/ever-platform.v1.json plus the calls
 // pending upstream); bodies are validated against the closed contract schemas before a handler
-// runs; every product call is recorded without its body.
+// runs; every product call is recorded without its body. Beside the contract, it serves the Ever ID
+// issuer the installations' sign-in clients use (routes/ever-id.mjs), over the same listeners and,
+// with `listenTls`, over https under the TEST CA (tls.mjs).
 import { createServer } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
+import { isIPv6 } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import { adminRoutes } from './admin.mjs';
 import { contract } from './contract.mjs';
 import { sha256Hex } from './crypto.mjs';
@@ -12,6 +17,7 @@ import { fail, HttpProblem, problemBody } from './problem.mjs';
 import { Recorder } from './record.mjs';
 import { connectHandlers, keyAccepted } from './routes/connect.mjs';
 import { consentHandlers } from './routes/consent.mjs';
+import { everIdHandle, everIdRoute } from './routes/ever-id.mjs';
 import { instanceHandlers } from './routes/instance.mjs';
 import { integrationsHandlers } from './routes/integrations.mjs';
 import { linkHandlers } from './routes/links.mjs';
@@ -26,6 +32,7 @@ import { realtimeHandlers } from './routes/realtime.mjs';
 import { statsHandlers } from './routes/stats.mjs';
 import { statsLinkHandlers } from './routes/stats-link.mjs';
 import { MockState, makeConfig } from './state.mjs';
+import { localNames, serverCertificate, TEST_CA_PERMITS, testCaPermits } from './tls.mjs';
 import { requestSchemaName, validateComponent, validatePending } from './validate.mjs';
 
 const HANDLERS = {
@@ -48,6 +55,22 @@ const HANDLERS = {
 
 const MAX_BODY = { ingestStatsReport: 16 * 1024, instanceMirrorApps: 4 * 1024 * 1024, completeProvisionIntent: 4 * 1024 };
 const DEFAULT_MAX_BODY = 1024 * 1024;
+const EVER_ID_MAX_BODY = 64 * 1024;
+
+const WILDCARD = new Set(['0.0.0.0', '::', '']);
+
+/**
+ * This machine's first address other machines reach that the TEST CA may sign for (a private
+ * IPv4 address, not loopback), else 127.0.0.1.
+ */
+function reachableAddress() {
+  for (const list of Object.values(networkInterfaces()))
+    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal && testCaPermits(a.address)) return a.address;
+  return '127.0.0.1';
+}
+
+/** The authority of an address in a URL: an IPv6 address in brackets. */
+const authority = (host, port) => `${isIPv6(host) ? `[${host}]` : host}:${port}`;
 
 function compile(template) {
   const names = [];
@@ -207,11 +230,32 @@ function authInstance(ctx) {
 
 export function createMockPlatform(options = {}) {
   const config = makeConfig(options.config ?? {});
+  if (config.ever_id?.issuer) {
+    const u = URL.canParse(config.ever_id.issuer) ? new URL(config.ever_id.issuer) : null;
+    if (!u || !['http:', 'https:'].includes(u.protocol) || u.search || u.hash || u.username || u.password)
+      throw new Error(`ever_id.issuer is not an http(s) URL without query, fragment or credentials: ${config.ever_id.issuer}`);
+  }
   const state = new MockState(config);
   const recorder = new Recorder(options.record ?? null);
   const routes = routesFromContract();
   const admin = adminRoutes;
   const log = options.log ?? (() => {});
+  // Where the mock answers, once it listens: the Ever ID issuer defaults to the https address, else
+  // the plain http one.
+  let httpBase = null;
+  let httpsBase = null;
+  let tlsServer = null;
+
+  /**
+   * The Ever ID issuer the mock serves: `ever_id.issuer` from the configuration, else its own
+   * address with `/idp`, https when it listens with TLS (a product takes a plain-http issuer on the
+   * local machine only).
+   */
+  function everIdIssuer() {
+    const configured = config.ever_id?.issuer;
+    if (typeof configured === 'string' && configured !== '') return configured.replace(/\/+$/, '');
+    return `${httpsBase ?? httpBase ?? 'http://127.0.0.1'}/idp`;
+  }
 
   async function handle(req, res) {
     const url = new URL(req.url, 'http://mock');
@@ -254,12 +298,33 @@ export function createMockPlatform(options = {}) {
         return;
       }
       try {
-        const out = await handler({ state, config, recorder, body, query: url.searchParams, issuer: config.issuer });
-        send(out?.status ?? 200, out?.body ?? { ok: true });
+        const out = await handler({
+          state,
+          config,
+          recorder,
+          body,
+          query: url.searchParams,
+          issuer: config.issuer,
+          everIdIssuer: everIdIssuer(),
+        });
+        send(out?.status ?? 200, out?.body ?? { ok: true }, out?.headers);
       } catch (error) {
         if (error instanceof HttpProblem) send(error.status, problemBody(error, requestId));
         else send(500, { error: String(error.message) });
       }
+      return;
+    }
+
+    // The Ever ID issuer: sign-in calls, not platform API calls, so never recorded either.
+    const issuer = everIdIssuer();
+    const everId = everIdRoute(url.pathname, issuer);
+    if (everId) {
+      const { raw, tooLarge } = await readBody(req, EVER_ID_MAX_BODY);
+      const headers = Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v[0] : v]));
+      const out = tooLarge
+        ? { status: 413, body: { error: 'invalid_request', error_description: 'the body is too large' } }
+        : everIdHandle(everId, { state, issuer, method: req.method, query: url.searchParams, headers, raw });
+      send(out.status, out.body, out.headers);
       return;
     }
 
@@ -289,6 +354,7 @@ export function createMockPlatform(options = {}) {
         tooLarge,
         requestId,
         issuer: config.issuer,
+        everIdIssuer: issuer,
         body: null,
         instance: null,
       };
@@ -388,13 +454,21 @@ export function createMockPlatform(options = {}) {
     });
   }
 
-  const server = createServer((req, res) => {
+  const onRequest = (req, res) => {
     handle(req, res).catch((error) => {
       log(`mock failure: ${error.stack ?? error}`);
       if (!res.headersSent) res.writeHead(500);
       res.end();
     });
-  });
+  };
+  const server = createServer(onRequest);
+
+  const stop = (s) =>
+    new Promise((resolve) => {
+      if (!s?.listening) return resolve();
+      s.closeAllConnections?.();
+      s.close(() => resolve());
+    });
 
   return {
     server,
@@ -402,19 +476,61 @@ export function createMockPlatform(options = {}) {
     config,
     recorder,
     routes,
+    /** The Ever ID issuer the mock serves now (see everIdIssuer above). */
+    get everIdIssuer() {
+      return everIdIssuer();
+    },
+    /** The https server of `listenTls`, once it listens. */
+    get tlsServer() {
+      return tlsServer;
+    },
     listen(port = 0, host = '127.0.0.1') {
       return new Promise((resolve) => {
         server.listen(port, host, () => {
           const address = server.address();
+          // A product takes a plain-http issuer on the local machine only: on every address, the
+          // issuer's address is the loopback one.
+          httpBase = `http://${authority(WILDCARD.has(host) ? '127.0.0.1' : host, address.port)}`;
           resolve({ port: address.port, url: `http://${host}:${address.port}` });
         });
       });
     },
-    close() {
+    /**
+     * The same mock over https, with a server certificate made now under the TEST CA for the names
+     * and addresses it answers on (and the configured issuer's host) that the CA may sign for. The
+     * Ever ID issuer then defaults to this address: on every address, the machine's first private
+     * address (a container's own address). The TEST CA signs for local and test names and private
+     * addresses only (TEST_CA_PERMITS), so the https issuer must be on one: the promise is rejected
+     * otherwise.
+     */
+    listenTls(port = 0, host = '127.0.0.1') {
+      const named = WILDCARD.has(host) ? reachableAddress() : host;
+      const configured = config.ever_id?.issuer ? new URL(config.ever_id.issuer) : null;
+      const only = [...TEST_CA_PERMITS.dns, ...TEST_CA_PERMITS.ips].join(', ');
+      if (configured?.protocol === 'https:' && !testCaPermits(configured.hostname))
+        return Promise.reject(
+          new Error(
+            `ever_id.issuer ${configured.href} is on ${configured.hostname}, which the TEST CA may not sign for (only ${only}): name a local or test host or a private address, or serve it behind your own TLS without the mock's (no --tls-port, TLS_PORT empty)`,
+          ),
+        );
+      if (!configured && !testCaPermits(named))
+        return Promise.reject(
+          new Error(
+            `the Ever ID issuer would be on ${named}, which the TEST CA may not sign for (only ${only}): listen on every address, a loopback or a private address, or set ever_id.issuer`,
+          ),
+        );
+      const tls = serverCertificate(localNames([named, ...(configured ? [configured.hostname] : [])]));
+      tlsServer = createHttpsServer({ key: tls.key, cert: tls.cert }, onRequest);
       return new Promise((resolve) => {
-        server.closeAllConnections?.();
-        server.close(() => resolve());
+        tlsServer.listen(port, host, () => {
+          const address = tlsServer.address();
+          httpsBase = `https://${authority(named, address.port)}`;
+          resolve({ port: address.port, url: `https://${host}:${address.port}` });
+        });
       });
+    },
+    async close() {
+      await Promise.all([stop(server), stop(tlsServer)]);
     },
   };
 }

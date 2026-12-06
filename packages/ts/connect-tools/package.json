@@ -26,6 +26,7 @@
     "./mock-platform/keys": "./dist/mock-platform/src/keys.mjs",
     "./mock-platform/crypto": "./dist/mock-platform/src/crypto.mjs",
     "./mock-platform/validate": "./dist/mock-platform/src/validate.mjs",
+    "./mock-platform/tls": "./dist/mock-platform/src/tls.mjs",
     "./egress-audit/assert": "./dist/egress-audit/assert.mjs",
     "./egress-audit/assert-call-log": "./dist/egress-audit/assert-call-log.mjs",
     "./egress-audit/static-hostnames": "./dist/egress-audit/static-hostnames.mjs",

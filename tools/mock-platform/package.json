@@ -15,7 +15,8 @@
     ".": "./src/server.mjs",
     "./keys": "./src/keys.mjs",
     "./crypto": "./src/crypto.mjs",
-    "./validate": "./src/validate.mjs"
+    "./validate": "./src/validate.mjs",
+    "./tls": "./src/tls.mjs"
   },
   "scripts": {
     "test": "vitest run",

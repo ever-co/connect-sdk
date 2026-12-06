@@ -61,6 +61,9 @@ export const DEFAULT_CONFIG = {
     claimed_hashes: [],
   },
   people: [{ issuer: 'https://auth.ever.co', subject: '275396402232829475', person_id: '01JMQCKPERS0N00000000000P1', org_role: 'owner' }],
+  // The Ever ID issuer the mock serves (OpenID Connect, for the sign-in client of row 14): null is
+  // the mock's own address with `/idp`, https when it listens with TLS (see server.mjs).
+  ever_id: { issuer: null },
   limits: {
     wrong_codes_per_hour: 10,
     wrong_link_codes_per_address_hour: 100,
@@ -139,6 +142,9 @@ export class MockState {
     this.operations = new Map();
     // The members an organization's tenant links answer (row 38), per organization id, once seeded.
     this.memberships = new Map();
+    // The Ever ID issuer: authorization codes not yet exchanged, and every sign-in it completed
+    // through an installation's own client ({instance_id, client_id, subject, at}).
+    this.everId = { codes: new Map(), signIns: [] };
     this.faults = structuredClone(this.config.faults);
     this.keyGeneration = 1;
     this.keysRotatedAt = null;
