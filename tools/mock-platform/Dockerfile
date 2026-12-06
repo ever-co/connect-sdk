@@ -8,7 +8,7 @@ RUN printf '{"name":"ever-mock-platform-image","private":true,"type":"module","d
 FROM node:26.12.1-alpine
 LABEL org.opencontainers.image.title="ever-mock-platform" \
       org.opencontainers.image.description="Mock of the Ever Platform API for product CI" \
-      org.opencontainers.image.source="https://github.com/ever-co/ever-connect-sdk"
+      org.opencontainers.image.source="https://github.com/ever-co/connect-sdk"
 WORKDIR /mock
 COPY --from=deps /mock/node_modules ./node_modules
 COPY package.json ./package.json
