@@ -26,6 +26,22 @@ platform). Versions are released together.
   `malformed_page`) rather than answer part of a list.
 - Mock platform: the member list of a tenant link (`POST /__mock/memberships` seeds an
   organization's members) and the fault `memberships_module_disabled`.
+- Mock platform: the Ever ID issuer of the sign-in clients it hands out (row 14), so a product signs
+  a person in through its own client and then makes the person link (row 19) and the identity
+  resolution (row 22) with nothing outside the mock. OpenID Connect discovery, authorization (no
+  sign-in page: a configured person consents at once; PKCE `S256`, `state`, `nonce`), the code
+  exchange (`client_secret_basic` or `client_secret_post`; an EdDSA ID token and a person access
+  token), the keys and userinfo, at `<the mock's address>/idp` or `ever_id.issuer`. These calls are
+  not recorded; `GET /__mock/state` lists the sign-ins. `--tls-port` (`TLS_PORT`, 8443 in the image)
+  serves the mock over https too, under a TEST CA (`@ever-co/connect-tools/mock-platform/tls`,
+  `GET /__mock/tls/ca`), because the products take a plain-http issuer on their own machine only.
+  The TEST CA's key comes from a public seed, so its certificate's critical name constraints let
+  it sign for `localhost`, `mock-platform`, `*.test` and loopback and private addresses only
+  (`TEST_CA_PERMITS`): trusting it cannot let anyone impersonate another host.
+  An `id_token` sent with an identity resolution is now checked. See `docs/mock-platform.md`.
+- Egress audit: the mock's Ever ID issuer is `https://<subnet>.252:8443/idp`, and its TEST CA is
+  written beside the TEST root file (`/ever-audit/mock-platform-ca.pem`, for `NODE_EXTRA_CA_CERTS`)
+  and trusted by the driver, so an adapter completes a sign-in in `every_trigger`.
 - `LinkMembership` and `LinkMembershipPage` types in `@ever-co/connect-contracts`.
 - `Ever-Link-Id` on the apps mirror and the install status report, which the platform's contract does
   not declare yet. The mirror (`instanceMirrorApps`, `instanceListMirroredApps`) takes it optionally,
@@ -50,6 +66,9 @@ platform). Versions are released together.
   `licence_check_required`).
 - The mock platform gates the apps mirror as Ever Platform does: without `Ever-Link-Id` it answers
   while `app_sync` is enabled for any active link (it used to require the header).
+- The mock platform's ready sign-in client (row 14) names the Ever ID issuer it now serves, and the
+  TEST tokens of `POST /__mock/person-token` carry that issuer as `iss` (both used to name
+  `<issuer>/idp`, `https://mock-platform.test/idp` by default, which nothing served).
 - The mirror's vocabularies stay open, as in the platform's contract: an app or deployment status,
   an environment, an owner (`managed_by`) or a kind the SDK does not list is sent as it is, and an
   outcome or refusal code it does not list reaches the caller unchanged (tests in both languages).

@@ -4,22 +4,30 @@
 // digest. The walk tests use a stub browser, so they run anywhere.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { request as httpsRequest } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { checkServerIdentity } from 'node:tls';
 import Ajv2020 from 'ajv/dist/2020.js';
+import { createMockPlatform } from '../../mock-platform/src/server.mjs';
+import { testCaPem } from '../../mock-platform/src/tls.mjs';
 import { walk } from '../browser.mjs';
 import { loadOptinHosts } from '../hosts.mjs';
 import { docker } from '../lib/docker.mjs';
 import { harLeaks, redactUrl } from '../lib/har.mjs';
+import { addressing, MOCK_CA_FILE, MOCK_TLS_PORT } from '../lib/overlay.mjs';
 import {
   BROWSER_BASE_IMAGE,
   browserDockerfile,
   checkRouteList,
   checkWebUrl,
+  defaultSubnet,
+  driverDockerfile,
   driverTimeoutS,
   HARNESS_DIR,
   loadConfig,
+  mockEverIdIssuer,
   redactValues,
   scrubLog,
   tokenShapedFixtures,
@@ -349,6 +357,60 @@ test('every image of the audit is pinned by digest, and the browser runs as pwus
   assert.equal(validate(BROWSER_BASE_IMAGE), true);
   assert.match(browserDockerfile(BROWSER_BASE_IMAGE), /chown pwuser:pwuser \/out\nUSER pwuser\nENTRYPOINT/);
   assert.doesNotMatch(browserDockerfile('example.test/browser@sha256:' + 'a'.repeat(64)), /USER/);
+});
+
+test("the driver trusts the mock's TEST CA, and the product finds it beside the TEST root file", () => {
+  assert.match(driverDockerfile(), /^FROM node:[^\s]+@sha256:[a-f0-9]{64}\n/);
+  assert.match(
+    driverDockerfile(),
+    new RegExp(`\nENV NODE_EXTRA_CA_CERTS=/driver/${MOCK_CA_FILE}\nENTRYPOINT \\["node", "scenario.mjs"\\]\n$`),
+  );
+  const runner = readFileSync(join(HARNESS_DIR, 'lib', 'runner.mjs'), 'utf8');
+  assert.match(runner, /writeFileSync\(join\(driverDir, MOCK_CA_FILE\), testCaPem\(\)\)/);
+  assert.match(runner, /writeFileSync\(join\(rootsDir, MOCK_CA_FILE\), testCaPem\(\)\)/);
+  // The mock's Ever ID issuer: https at its fixed address, which its certificate names.
+  assert.match(runner, /ever_id: \{ issuer: mockEverIdIssuer\(mockIp\) \}/);
+  assert.equal(MOCK_CA_FILE, 'mock-platform-ca.pem');
+  assert.equal(MOCK_TLS_PORT, 8443);
+});
+
+test("the mock's certificate verifies for the harness's Ever ID issuer, the TEST CA the only trust anchor; a public subnet is refused", async () => {
+  const { mockIp } = addressing(defaultSubnet('ever-audit-gauzy-every_trigger'));
+  const issuer = mockEverIdIssuer(mockIp);
+  assert.match(issuer, /^https:\/\/10\.231\.\d+\.252:8443\/idp$/);
+  // The mock as the harness configures it, listening on loopback here: its certificate names the
+  // issuer's address, and a client that checks the certificate for that address accepts it.
+  const mock = createMockPlatform({ config: { ever_id: { issuer } } });
+  const { port } = await mock.listenTls(0, '127.0.0.1');
+  try {
+    const discovery = await new Promise((resolve, reject) => {
+      const req = httpsRequest(
+        {
+          host: '127.0.0.1',
+          port,
+          path: '/idp/.well-known/openid-configuration',
+          agent: false,
+          ca: testCaPem(),
+          checkServerIdentity: (_, cert) => checkServerIdentity(mockIp, cert),
+        },
+        (res) => {
+          let text = '';
+          res.on('data', (c) => {
+            text += c;
+          });
+          res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(text) }));
+        },
+      );
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal(discovery.status, 200);
+    assert.equal(discovery.body.issuer, issuer);
+  } finally {
+    await mock.close();
+  }
+  assert.throws(() => mockEverIdIssuer('100.64.7.252'), UsageError);
+  assert.throws(() => mockEverIdIssuer('203.0.113.252'), /not in a private range/);
 });
 
 test('URLs keep no phone number, e-mail address or JWT in their path', () => {
