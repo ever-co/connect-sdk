@@ -65,6 +65,12 @@ export const BROWSER = {
 /** The port the mock platform listens on in its image. */
 export const MOCK_PORT = 8080;
 
+/** The port of the mock's https listener in its image, where its Ever ID issuer is served. */
+export const MOCK_TLS_PORT = 8443;
+
+/** The file of the mock's TEST CA, beside the TEST root file in the product and in the driver. */
+export const MOCK_CA_FILE = 'mock-platform-ca.pem';
+
 /**
  * The product model from `docker compose config --format json` (or an equivalent object):
  * {services: {name: service}, networks: [keys]}.

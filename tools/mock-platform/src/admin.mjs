@@ -8,6 +8,8 @@ import { INTENT_TYP, testKey } from './keys.mjs';
 import { consentEventData, integrationEventData, isInstanceWide } from './model.mjs';
 import { fail } from './problem.mjs';
 import { expireOperations, stateChangedData } from './routes/managed.mjs';
+import { personTokenClaims, signPersonToken } from './routes/person.mjs';
+import { testCaPem } from './tls.mjs';
 import { validateEventData } from './validate.mjs';
 
 const need = (instance) => {
@@ -22,7 +24,7 @@ function slotFor(instance, key, link) {
   return `${key}@${linkId}`;
 }
 
-function stateDump(state) {
+function stateDump(state, everIdIssuer) {
   return {
     now: state.now(),
     instances: [...state.instances.values()].map((i) => ({
@@ -44,6 +46,7 @@ function stateDump(state) {
     },
     operations: [...state.operations.values()].map((o) => ({ id: o.id, kind: o.kind, state: o.state, results: o.results.length })),
     tokens: { active: [...state.tokens.values()].filter((t) => !t.revoked && t.expires_at > state.now()).length },
+    ever_id: { issuer: everIdIssuer, sign_ins: state.everId.signIns.map((s) => ({ ...s })) },
   };
 }
 
@@ -58,7 +61,11 @@ export const adminRoutes = {
     return { body: { ok: true } };
   },
 
-  'GET /__mock/state': ({ state }) => ({ body: stateDump(state) }),
+  'GET /__mock/state': ({ state, everIdIssuer }) => ({ body: stateDump(state, everIdIssuer) }),
+
+  // The TEST CA certificate (PEM) the https listener's certificate is issued under: what a client
+  // trusts to reach the mock, and its Ever ID issuer, over https.
+  'GET /__mock/tls/ca': () => ({ body: testCaPem(), headers: { 'content-type': 'application/x-pem-file' } }),
 
   'POST /__mock/clock': ({ state, body }) => {
     if (Number.isInteger(body?.set)) state.offset = body.set - state.base();
@@ -201,25 +208,23 @@ export const adminRoutes = {
     return { body: { status: instance.status } };
   },
 
-  // A TEST Ever ID token, as a product's own client receives it after a sign-in.
-  'POST /__mock/person-token': ({ state, body, issuer }) => {
+  // A TEST Ever ID token, as a product's own client receives it after a sign-in (the access token
+  // of the mock's Ever ID issuer, without the sign-in): its issuer is that issuer.
+  'POST /__mock/person-token': ({ state, body, everIdIssuer }) => {
     const instance = state.instance(body?.instance_id);
     const person = state.config.people[0];
-    const now = state.now();
     const authAge = Number.isInteger(body?.auth_age_s) ? body.auth_age_s : null;
-    const claims = {
-      iss: `${issuer}/idp`,
-      sub: body?.sub ?? person.subject,
-      aud: ['ever-platform'],
+    const claims = personTokenClaims(state, {
+      issuer: everIdIssuer,
+      person,
+      sub: body?.sub,
       azp: body?.azp ?? (instance ? `inst-${instance.id}` : 'unknown-client'),
-      auth_time: Number.isInteger(body?.auth_time) ? body.auth_time : now - (authAge ?? 0),
-      iat: now,
-      exp: now + (body?.ttl ?? 900),
-      'urn:ever:person_id': person.person_id,
-      role: body?.role ?? person.org_role,
-      ...(typeof body?.scope === 'string' ? { scope: body.scope } : {}),
-    };
-    return { body: { token: signJws(testKey('identity').privateKey, { kid: testKey('identity').kid, typ: 'JWT' }, claims), claims } };
+      authTime: Number.isInteger(body?.auth_time) ? body.auth_time : state.now() - (authAge ?? 0),
+      ttl: body?.ttl ?? 900,
+      role: body?.role,
+      scope: body?.scope,
+    });
+    return { body: { token: signPersonToken(claims), claims } };
   },
 
   // The App Launcher feeds an organization answers (rows 36, 37): `{org_id, installs?, apps?}`,

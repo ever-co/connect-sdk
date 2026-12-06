@@ -3,14 +3,21 @@
 //
 //   ever-mock-platform [--port 8080] [--host 0.0.0.0] [--config mock.config.json]
 //                      [--record requests.jsonl] [--state-out state.json] [--fixed-clock]
+//                      [--tls-port 8443] [--ever-id-issuer https://10.0.0.2:8443/idp]
 //
 // The clock follows real time from start, so products can sign with their own clock; a config
 // with a `clock` entry, or --fixed-clock, keeps the deterministic clock of the tests instead.
+//
+// --tls-port (or TLS_PORT) serves the same mock over https too, with a certificate under the TEST
+// CA (GET /__mock/tls/ca): the Ever ID issuer is then https on that port, which the products take
+// from any address. --ever-id-issuer (or EVER_ID_ISSUER, or `ever_id.issuer` in the config) names
+// the issuer instead of the default (the mock's own address with /idp).
 //
 // Controls: GET /__mock/requests, GET /__mock/state, POST /__mock/reset, POST /__mock/clock and the
 // other /__mock/* routes (see docs/mock-platform.md).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createMockPlatform } from '../src/server.mjs';
+import { testCaFingerprint } from '../src/tls.mjs';
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => {
@@ -20,7 +27,9 @@ const arg = (name, fallback) => {
 if (args.includes('--help') || args.includes('-h')) {
   process.stdout.write(
     'ever-mock-platform [--port 8080] [--host 0.0.0.0] [--config <file>] [--record <file.jsonl>] [--state-out <file.json>] [--fixed-clock]\n' +
-      'Answers every outbound call of the Ever Platform modules with the platform contract; controls under /__mock/*.\n',
+      '                   [--tls-port 8443] [--ever-id-issuer <url>]\n' +
+      'Answers every outbound call of the Ever Platform modules with the platform contract; controls under /__mock/*.\n' +
+      'Serves the Ever ID issuer of the sign-in clients it issues (OpenID Connect), over https with --tls-port.\n',
   );
   process.exit(0);
 }
@@ -32,11 +41,19 @@ const config = arg('config')
     ? JSON.parse(process.env.EVER_MOCK_CONFIG_JSON)
     : {};
 if (config.clock === undefined && !args.includes('--fixed-clock')) config.clock = { real: true };
+const everIdIssuer = arg('ever-id-issuer', process.env.EVER_ID_ISSUER || null);
+if (everIdIssuer) config.ever_id = { ...config.ever_id, issuer: everIdIssuer };
 const mock = createMockPlatform({ config, record: arg('record', null), log: (m) => process.stderr.write(`${m}\n`) });
 const port = Number(arg('port', process.env.PORT ?? 8080));
 const host = arg('host', process.env.HOST ?? '0.0.0.0');
 const { url } = await mock.listen(port, host);
 process.stdout.write(`ever-mock-platform: listening on ${url} (issuer ${mock.config.issuer})\n`);
+const tlsPort = arg('tls-port', process.env.TLS_PORT || null);
+if (tlsPort) {
+  const tls = await mock.listenTls(Number(tlsPort), host);
+  process.stdout.write(`ever-mock-platform: listening on ${tls.url} (TEST CA ${testCaFingerprint()}, GET /__mock/tls/ca)\n`);
+}
+process.stdout.write(`ever-mock-platform: Ever ID issuer ${mock.everIdIssuer}\n`);
 if (!String(mock.config.issuer).startsWith('https://'))
   process.stderr.write(
     `ever-mock-platform: the issuer ${mock.config.issuer} is not https: no entitlement document it signs verifies (the schema takes https issuers only)\n`,

@@ -1,10 +1,52 @@
 // Rows 19, 22, 23, 36 and 37: person links, identity resolution, the two reads a product makes
-// with the token of a person who signed in with Ever ID (TEST tokens from /__mock/person-token),
-// and the App Launcher's two feeds, read with that token carrying the apps:read scope.
-import { verifyJws } from '../crypto.mjs';
+// with the token of a person who signed in with Ever ID (the access token of the mock's Ever ID
+// issuer, or a TEST token from /__mock/person-token), and the App Launcher's two feeds, read with
+// that token carrying the apps:read scope.
+import { signJws, verifyJws } from '../crypto.mjs';
 import { testKey } from '../keys.mjs';
 import { activeLinks } from '../model.mjs';
 import { fail } from '../problem.mjs';
+
+/**
+ * The claims of a person token, as a product's own Ever ID client holds one after a sign-in: the
+ * access token of the mock's Ever ID issuer, and the TEST tokens of POST /__mock/person-token.
+ */
+export function personTokenClaims(state, { issuer, person, sub, azp, authTime, ttl = 900, role, scope }) {
+  const now = state.now();
+  return {
+    iss: issuer,
+    sub: sub ?? person.subject,
+    aud: ['ever-platform'],
+    azp,
+    auth_time: authTime ?? now,
+    iat: now,
+    exp: now + ttl,
+    'urn:ever:person_id': person.person_id,
+    role: role ?? person.org_role,
+    ...(typeof scope === 'string' ? { scope } : {}),
+  };
+}
+
+/** A person token signed with the TEST identity key (the key the Ever ID issuer publishes). */
+export const signPersonToken = (claims) => signJws(testKey('identity').privateKey, { kid: testKey('identity').kid, typ: 'JWT' }, claims);
+
+/**
+ * The configured person an Ever ID identity names: by the issuer the seed gives them, or by the
+ * mock's own Ever ID issuer, which signs every configured person in (by subject).
+ */
+export function personOf(ctx, issuer, subject) {
+  return ctx.state.config.people.find((p) => p.subject === subject && (p.issuer === issuer || issuer === ctx.everIdIssuer));
+}
+
+/** Whether this person signed in with the mock's Ever ID issuer through this installation's own client. */
+const signedInHere = (state, instance, subject) => state.everId.signIns.some((s) => s.instance_id === instance.id && s.subject === subject);
+
+/** Whether an ID token is signed with the TEST identity key for this installation's client and names this identity. */
+function idTokenNames(token, instance, issuer, subject) {
+  const claims = verifyJws(token, testKey('identity').x, { typ: 'JWT' })?.payload;
+  const aud = Array.isArray(claims?.aud) ? claims.aud : [claims?.aud];
+  return Boolean(claims) && claims.iss === issuer && claims.sub === subject && aud.includes(`inst-${instance.id}`);
+}
 
 /** The claims of a TEST person token in the Authorization header, or a 401. */
 export function personClaims(ctx) {
@@ -89,15 +131,21 @@ const linkKey = (ref, subject) => `${ref}\u0000${subject}`;
 const LINK_METHODS = ['explicit', 'confirmed'];
 
 export const personHandlers = {
-  instanceCreatePersonLink({ state, instance, body }) {
+  instanceCreatePersonLink(ctx) {
+    const { state, instance, body } = ctx;
     if (!LINK_METHODS.includes(body.link_method))
       fail(422, 'validation_failed', 'link_method is explicit or confirmed', {
         errors: [{ path: '/link_method', code: 'invalid', message: 'explicit or confirmed' }],
       });
     if (body.tenant_link_id !== undefined && instance.links[body.tenant_link_id]?.state !== 'active')
       fail(422, 'link_not_found', 'tenant_link_id is not an active tenant link of this installation');
-    const person = state.config.people.find((p) => p.issuer === body.identity_issuer && p.subject === body.identity_subject);
+    const person = personOf(ctx, body.identity_issuer, body.identity_subject);
     if (!person) fail(422, 'subject_unknown', 'no active Ever ID identity has this subject (nothing written)');
+    // An identity of the mock's own issuer is taken, as on the platform, only once it signed in
+    // through this installation's own client (the mock knows those sign-ins; the seed's other
+    // issuer names, which nobody signs in at, keep the check above alone).
+    if (body.identity_issuer === ctx.everIdIssuer && !signedInHere(state, instance, body.identity_subject))
+      fail(422, 'subject_unknown', "this Ever ID never signed in through this installation's own Ever ID client (nothing written)");
     // The platform keys a link on (user reference, Ever ID subject): the same report again (no
     // idempotency key needed) answers the link already recorded; changed metadata (or another
     // issuer) updates that link in place (same id, same linked_at); another subject of the same user
@@ -139,10 +187,15 @@ export const personHandlers = {
 
   // Only the very identity (issuer and subject) this installation linked resolves; every other one
   // (unknown, known but not linked here, or another identity of a linked person) is the same 404.
-  resolveIdentity({ state, instance, body }) {
-    const person = state.config.people.find((p) => p.issuer === body.issuer && p.subject === body.subject);
+  // An `id_token` sent along is checked and discarded: signed by the Ever ID issuer's key, for this
+  // installation's own client, naming the same issuer and subject (else the same 404).
+  resolveIdentity(ctx) {
+    const { state, instance, body } = ctx;
+    const person = personOf(ctx, body.issuer, body.subject);
     const linked = person && Object.values(instance.person_links).some((e) => e.issuer === body.issuer && e.subject === body.subject);
     if (!linked) fail(404, 'not_found', 'no Ever ID with this issuer and subject linked to this installation');
+    if (body.id_token !== undefined && !idTokenNames(body.id_token, instance, body.issuer, body.subject))
+      fail(404, 'not_found', "the id_token is not an ID token of this issuer for this installation's own client, naming this subject");
     return { status: 200, body: contextBody(context(state, { iss: body.issuer, sub: body.subject }, instance)) };
   },
 

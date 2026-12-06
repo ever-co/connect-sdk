@@ -12,11 +12,13 @@ import { walk } from '../browser.mjs';
 import { loadOptinHosts } from '../hosts.mjs';
 import { docker } from '../lib/docker.mjs';
 import { harLeaks, redactUrl } from '../lib/har.mjs';
+import { MOCK_CA_FILE, MOCK_TLS_PORT } from '../lib/overlay.mjs';
 import {
   BROWSER_BASE_IMAGE,
   browserDockerfile,
   checkRouteList,
   checkWebUrl,
+  driverDockerfile,
   driverTimeoutS,
   HARNESS_DIR,
   loadConfig,
@@ -349,6 +351,21 @@ test('every image of the audit is pinned by digest, and the browser runs as pwus
   assert.equal(validate(BROWSER_BASE_IMAGE), true);
   assert.match(browserDockerfile(BROWSER_BASE_IMAGE), /chown pwuser:pwuser \/out\nUSER pwuser\nENTRYPOINT/);
   assert.doesNotMatch(browserDockerfile('example.test/browser@sha256:' + 'a'.repeat(64)), /USER/);
+});
+
+test("the driver trusts the mock's TEST CA, and the product finds it beside the TEST root file", () => {
+  assert.match(driverDockerfile(), /^FROM node:[^\s]+@sha256:[a-f0-9]{64}\n/);
+  assert.match(
+    driverDockerfile(),
+    new RegExp(`\nENV NODE_EXTRA_CA_CERTS=/driver/${MOCK_CA_FILE}\nENTRYPOINT \\["node", "scenario.mjs"\\]\n$`),
+  );
+  const runner = readFileSync(join(HARNESS_DIR, 'lib', 'runner.mjs'), 'utf8');
+  assert.match(runner, /writeFileSync\(join\(driverDir, MOCK_CA_FILE\), testCaPem\(\)\)/);
+  assert.match(runner, /writeFileSync\(join\(rootsDir, MOCK_CA_FILE\), testCaPem\(\)\)/);
+  // The mock's Ever ID issuer: https at its fixed address, which its certificate names.
+  assert.match(runner, /ever_id: \{ issuer: `https:\/\/\$\{mockIp\}:\$\{MOCK_TLS_PORT\}\/idp` \}/);
+  assert.equal(MOCK_CA_FILE, 'mock-platform-ca.pem');
+  assert.equal(MOCK_TLS_PORT, 8443);
 });
 
 test('URLs keep no phone number, e-mail address or JWT in their path', () => {
