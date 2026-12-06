@@ -38,7 +38,7 @@ The modules are ESM (`.mjs`); the subpath exports reach them from a test:
 | `@ever-co/connect-tools/mock-platform` | `createMockPlatform` and the rest of the mock server |
 | `@ever-co/connect-tools/mock-platform/keys` | the TEST keys: `testRootEntry`, `signManifest`, `signEntitlement`, `signRotationProof`, ..., and `MOCK_ISSUER` |
 | `@ever-co/connect-tools/mock-platform/crypto`, `.../validate` | the mock's signing and validation helpers |
-| `@ever-co/connect-tools/mock-platform/tls` | the TEST CA of the mock's https listener: `testCaPem()` (what a client trusts), `serverCertificate`, `testCaFingerprint` |
+| `@ever-co/connect-tools/mock-platform/tls` | the TEST CA of the mock's https listener: `testCaPem()` (what a client trusts), `serverCertificate`, `testCaFingerprint`, and what it may sign for (`TEST_CA_PERMITS`, `testCaPermits`) |
 | `@ever-co/connect-tools/egress-audit/assert`, `.../assert-call-log`, `.../static-hostnames`, `.../cloud-inference`, `.../overlay`, `.../runner` | the egress audit's building blocks |
 | `@ever-co/connect-tools/egress-audit/hosts`, `.../browser`, `.../har`, `.../ui-routes`, `.../check-baseline-shrink` | the never-allowed list and its matcher, the browser walk, the HAR helpers, the route-list generators and the baseline check |
 

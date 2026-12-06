@@ -1,12 +1,31 @@
 // The Ever ID issuer (routes/ever-id.mjs): an installation's own sign-in client (row 14) signs a
 // configured person in with the authorization code flow (PKCE, state, nonce), over plain http and
 // over https under the TEST CA; the person it signed in is then linked (row 19) and resolved (row 22).
-import { createHash, createPrivateKey, createPublicKey, randomBytes, verify, X509Certificate } from 'node:crypto';
+import {
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  randomBytes,
+  sign,
+  verify,
+  X509Certificate,
+} from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
+import { checkServerIdentity, createServer as createTlsServer, connect as tlsConnect } from 'node:tls';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createMockPlatform } from '../src/server.mjs';
-import { makeTestCaCertificate, serverCertificate, testCa, testCaPem } from '../src/tls.mjs';
+import {
+  ipBytes,
+  localNames,
+  makeTestCaCertificate,
+  serverCertificate,
+  TEST_CA_PERMITS,
+  testCa,
+  testCaPem,
+  testCaPermits,
+} from '../src/tls.mjs';
 import { expectOk, expectProblem, startMock } from './helpers.mjs';
 
 const REDIRECT = 'https://gauzy.example.com/api/auth/zitadel/callback';
@@ -308,6 +327,32 @@ describe('the Ever ID issuer', () => {
     }
   });
 
+  it('keeps the query of a redirect_uri when it answers there', async () => {
+    const client = await signInClient();
+    // Row 14 registers no query; a client stored with one (set here directly) still gets it back.
+    const withQuery = `${REDIRECT}?tenant=acme&note=a%20b`;
+    env.state.instances.get(client.clientId.slice('inst-'.length)).oidc.redirect_uri = withQuery;
+    const pk = pkce();
+    const ok = await authorize(client, {
+      redirect_uri: withQuery,
+      state: 'st-q',
+      code_challenge: pk.challenge,
+      code_challenge_method: 'S256',
+    });
+    expect(ok.status, ok.text).toBe(302);
+    expect(`${ok.location.origin}${ok.location.pathname}`).toBe(REDIRECT);
+    expect([...ok.location.searchParams.keys()]).toEqual(['tenant', 'note', 'code', 'state']);
+    expect(ok.location.searchParams.get('tenant')).toBe('acme');
+    expect(ok.location.searchParams.get('note')).toBe('a b');
+    expect(ok.location.searchParams.get('state')).toBe('st-q');
+    const tokens = await exchange(client, { code: ok.location.searchParams.get('code'), verifier: pk.verifier, redirectUri: withQuery });
+    expect(tokens.status, tokens.text).toBe(200);
+    const refused = await authorize(client, { redirect_uri: withQuery, response_type: 'token', state: 'st-e' });
+    expect(refused.status).toBe(302);
+    expect([...refused.location.searchParams.keys()]).toEqual(['tenant', 'note', 'error', 'state']);
+    expect(refused.location.searchParams.get('error')).toBe('unsupported_response_type');
+  });
+
   it("exchanges a code once, within 600 s, with the same redirect_uri, the PKCE verifier and the client's own secret", async () => {
     const client = await signInClient();
     const fresh = async () => {
@@ -423,4 +468,145 @@ describe('the TEST CA', () => {
     expect(leaf.checkIP('10.231.7.252')).toBe('10.231.7.252');
     expect(leaf.checkPrivateKey(createPrivateKey(key))).toBe(true);
   });
+
+  it('signs for local and test names and private addresses only (its critical name constraints)', () => {
+    expect(TEST_CA_PERMITS).toEqual({
+      dns: ['localhost', 'mock-platform', 'test'],
+      ips: ['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '::1/128', 'fc00::/7'],
+    });
+    for (const yes of ['localhost', 'app.localhost', 'mock-platform', 'ever-id.mock.test', 'test', '[::1]', '127.0.0.1', '10.231.7.252'])
+      expect(testCaPermits(yes), yes).toBe(true);
+    for (const yes of ['172.16.0.1', '172.31.255.254', '192.168.1.36', '::1', 'fd00::1']) expect(testCaPermits(yes), yes).toBe(true);
+    for (const no of ['example.com', 'api.gauzy.co', 'app.ever.co', 'evil-test', 'localhost.example.com', 'test.example', '*.test'])
+      expect(testCaPermits(no), no).toBe(false);
+    for (const no of ['8.8.8.8', '172.32.0.1', '169.254.1.1', '100.64.0.1', '2001:db8::1', '::ffff:10.0.0.1', ''])
+      expect(testCaPermits(no), no).toBe(false);
+    // The mock's own certificate leaves out what the CA may not sign; with nothing left, it is refused.
+    const { cert } = serverCertificate({ dns: ['localhost', 'api.gauzy.co'], ips: ['8.8.8.8', '10.231.7.252'] });
+    expect(new X509Certificate(cert).subjectAltName).toBe('DNS:localhost, IP Address:10.231.7.252');
+    expect(() => serverCertificate({ dns: ['example.com'], ips: ['8.8.8.8'] })).toThrow(/signs for none/);
+    const names = localNames(['10.231.7.252', '8.8.8.8', 'example.com', 'x.test']);
+    expect(names.dns).toEqual(expect.arrayContaining(['localhost', 'mock-platform', 'x.test']));
+    expect(names.ips).toEqual(expect.arrayContaining(['127.0.0.1', '::1', '10.231.7.252']));
+    for (const n of [...names.dns, ...names.ips]) expect(testCaPermits(n), n).toBe(true);
+  });
+
+  it('cannot vouch for any other host: a certificate signed with its key for one fails in Node TLS, the CA the only trust anchor', async () => {
+    // Anyone can sign with the TEST CA's key; what the CA permits verifies, nothing else does.
+    expect(await handshake(forgedLeaf({ dns: ['localhost'] }), 'localhost')).toBeNull();
+    expect(await handshake(forgedLeaf({ ips: ['127.0.0.1'] }), '127.0.0.1')).toBeNull();
+    expect(await handshake(forgedLeaf({ ips: ['10.231.7.252'] }), '10.231.7.252')).toBeNull();
+    for (const [leaf, target] of [
+      [forgedLeaf({ dns: ['example.com'] }), 'example.com'],
+      [forgedLeaf({ dns: ['api.gauzy.co'] }), 'api.gauzy.co'],
+      [forgedLeaf({ dns: ['localhost', 'example.com'] }), 'localhost'],
+      [forgedLeaf({ ips: ['8.8.8.8'] }), '8.8.8.8'],
+      [forgedLeaf({ ips: ['2001:db8::1'] }), '2001:db8::1'],
+    ])
+      expect(await handshake(leaf, target), target).toBe('UNSPECIFIED: permitted subtree violation');
+  });
 });
+
+describe('listenTls', () => {
+  it('refuses an https issuer the TEST CA may not sign for; serves one it may', async () => {
+    const refused = createMockPlatform({ config: { ever_id: { issuer: 'https://idp.example.org/idp' } } });
+    await expect(refused.listenTls(0, '127.0.0.1')).rejects.toThrow(/ever_id\.issuer .*idp\.example\.org.*TEST CA may not sign/);
+    expect(refused.tlsServer).toBeNull();
+    const publicHost = createMockPlatform({ config: {} });
+    await expect(publicHost.listenTls(0, '203.0.113.7')).rejects.toThrow(/203\.0\.113\.7, which the TEST CA may not sign/);
+    // A plain-http issuer elsewhere is not the https listener's: its host is left out of the certificate.
+    const mock = createMockPlatform({ config: { ever_id: { issuer: 'http://idp.example.org/idp' } } });
+    env = mock;
+    const { url } = await mock.listenTls(0, '127.0.0.1');
+    expect((await send(`${url}/__mock/healthz`)).status).toBe(200);
+    const leaf = new X509Certificate(await peerCertificate(url));
+    expect(leaf.subjectAltName).toMatch(/^DNS:localhost, DNS:mock-platform, IP Address:127\.0\.0\.1/);
+    expect(leaf.subjectAltName).not.toMatch(/example\.org/);
+  });
+});
+
+/**
+ * A leaf certificate for these names and addresses, signed with the TEST CA's key as anyone can
+ * (its seed is public). Written here rather than by tls.mjs, which leaves out what the CA may not
+ * sign for.
+ */
+function forgedLeaf({ dns = [], ips = [] }) {
+  const tlv = (tag, ...parts) => {
+    const body = Buffer.concat(parts);
+    const n = body.length;
+    return Buffer.concat([Buffer.from([tag, ...(n < 0x80 ? [n] : n < 0x100 ? [0x81, n] : [0x82, n >> 8, n & 0xff])]), body]);
+  };
+  const seq = (...parts) => tlv(0x30, ...parts);
+  const oid = (hex) => tlv(0x06, Buffer.from(hex, 'hex'));
+  const time = (ms) => tlv(0x17, Buffer.from(new Date(ms).toISOString().replace(/^\d\d|[-:T]|\.\d+/g, '')));
+  const cn = (text) => seq(tlv(0x31, seq(oid('550403'), tlv(0x0c, Buffer.from(text)))));
+  const ecdsaSha256 = seq(oid('2a8648ce3d040302'));
+  const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const san = seq(...dns.map((d) => tlv(0x82, Buffer.from(d))), ...ips.map((ip) => tlv(0x87, ipBytes(ip))));
+  const tbs = seq(
+    tlv(0xa0, tlv(0x02, Buffer.from([2]))),
+    tlv(0x02, randomBytes(8).fill(1, 0, 1)),
+    ecdsaSha256,
+    cn('Ever mock platform TEST CA'),
+    seq(time(Date.now() - 86_400_000), time(Date.now() + 86_400_000)),
+    cn(dns[0] ?? 'forged'),
+    publicKey.export({ type: 'spki', format: 'der' }),
+    tlv(0xa3, seq(seq(oid('551d11'), tlv(0x04, san)))),
+  );
+  const der = seq(tbs, ecdsaSha256, tlv(0x03, Buffer.from([0]), sign('sha256', tbs, testCa().privateKey)));
+  const body = der
+    .toString('base64')
+    .match(/.{1,64}/g)
+    .join('\n');
+  return {
+    key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
+    cert: `-----BEGIN CERTIFICATE-----\n${body}\n-----END CERTIFICATE-----\n`,
+  };
+}
+
+/**
+ * A TLS handshake with a server that presents this certificate, the TEST CA the client's only
+ * trust anchor and `target` the host it checks the certificate for: null when it verifies, else
+ * the error as `<code>: <message>` (Node has no code of its own for a name constraint OpenSSL
+ * enforces: UNSPECIFIED).
+ */
+async function handshake({ key, cert }, target) {
+  const sockets = new Set();
+  const server = createTlsServer({ key, cert }, (s) => s.end());
+  server.on('connection', (s) => sockets.add(s));
+  server.on('tlsClientError', () => {});
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    return await new Promise((resolve) => {
+      const socket = tlsConnect(
+        {
+          host: '127.0.0.1',
+          port: server.address().port,
+          ca: testCaPem(),
+          checkServerIdentity: (_, peer) => checkServerIdentity(target, peer),
+        },
+        () => {
+          socket.end();
+          resolve(null);
+        },
+      );
+      socket.on('error', (e) => resolve(`${e.code}: ${e.message}`));
+    });
+  } finally {
+    for (const s of sockets) s.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+/** The certificate (DER) the TLS server at this https URL presents, the TEST CA trusted alone. */
+function peerCertificate(url) {
+  const u = new URL(url);
+  return new Promise((resolve, reject) => {
+    const socket = tlsConnect({ host: u.hostname, port: Number(u.port), ca: testCaPem() }, () => {
+      const { raw } = socket.getPeerCertificate();
+      socket.end();
+      resolve(raw);
+    });
+    socket.on('error', reject);
+  });
+}

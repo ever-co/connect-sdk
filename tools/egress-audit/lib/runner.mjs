@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { testRootEntry } from '../../mock-platform/src/keys.mjs';
 import { DEFAULT_CONFIG } from '../../mock-platform/src/state.mjs';
-import { testCaPem } from '../../mock-platform/src/tls.mjs';
+import { testCaPem, testCaPermits } from '../../mock-platform/src/tls.mjs';
 import { evaluate } from '../assert.mjs';
 import { generatedRows, loadModes } from '../assert-call-log.mjs';
 import { entryLabel, hideExtraHosts, matchNeverAllowed } from '../hosts.mjs';
@@ -355,6 +355,16 @@ export function defaultSubnet(project) {
   return `10.231.${16 + (h % 220)}.0/24`;
 }
 
+/**
+ * The mock's Ever ID issuer in a run: its https listener at its fixed address, under the TEST CA,
+ * which signs for private addresses only (its name constraints), so the subnet must be private.
+ */
+export function mockEverIdIssuer(mockIp) {
+  if (!testCaPermits(mockIp))
+    throw new UsageError(`subnet: the mock's address ${mockIp} is not in a private range, the only addresses its TEST CA signs for`);
+  return `https://${mockIp}:${MOCK_TLS_PORT}/idp`;
+}
+
 export function buildMockImage(log) {
   if (!existsSync(join(MOCK_DIR, 'Dockerfile'))) throw new HarnessFault(`no mock platform at ${MOCK_DIR}; set mock_image`);
   docker(['build', '-q', '-t', LOCAL_MOCK_IMAGE, MOCK_DIR], { log });
@@ -418,7 +428,7 @@ export async function runAudit({
   // The mock's Ever ID issuer is its https listener at that address (a product takes a plain-http
   // issuer on the local machine only), under the TEST CA the harness gives the product and the driver.
   const mockConfig = mergeDeep(
-    { clock: { real: true }, ever_id: { issuer: `https://${mockIp}:${MOCK_TLS_PORT}/idp` } },
+    { clock: { real: true }, ever_id: { issuer: mockEverIdIssuer(mockIp) } },
     config.mock_config,
     mode.mock_config,
   );

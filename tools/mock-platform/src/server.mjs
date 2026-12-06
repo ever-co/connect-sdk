@@ -32,7 +32,7 @@ import { realtimeHandlers } from './routes/realtime.mjs';
 import { statsHandlers } from './routes/stats.mjs';
 import { statsLinkHandlers } from './routes/stats-link.mjs';
 import { MockState, makeConfig } from './state.mjs';
-import { localNames, serverCertificate } from './tls.mjs';
+import { localNames, serverCertificate, TEST_CA_PERMITS, testCaPermits } from './tls.mjs';
 import { requestSchemaName, validateComponent, validatePending } from './validate.mjs';
 
 const HANDLERS = {
@@ -59,10 +59,13 @@ const EVER_ID_MAX_BODY = 64 * 1024;
 
 const WILDCARD = new Set(['0.0.0.0', '::', '']);
 
-/** This machine's first address other machines reach (IPv4, not loopback), else 127.0.0.1. */
+/**
+ * This machine's first address other machines reach that the TEST CA may sign for (a private
+ * IPv4 address, not loopback), else 127.0.0.1.
+ */
 function reachableAddress() {
   for (const list of Object.values(networkInterfaces()))
-    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) return a.address;
+    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal && testCaPermits(a.address)) return a.address;
   return '127.0.0.1';
 }
 
@@ -493,15 +496,30 @@ export function createMockPlatform(options = {}) {
       });
     },
     /**
-     * The same mock over https, with a server certificate made now under the TEST CA for every name
-     * and address it answers on (and the configured issuer's host). The Ever ID issuer then defaults
-     * to this address: on every address, the machine's first address other machines reach (a
-     * container's own address).
+     * The same mock over https, with a server certificate made now under the TEST CA for the names
+     * and addresses it answers on (and the configured issuer's host) that the CA may sign for. The
+     * Ever ID issuer then defaults to this address: on every address, the machine's first private
+     * address (a container's own address). The TEST CA signs for local and test names and private
+     * addresses only (TEST_CA_PERMITS), so the https issuer must be on one: the promise is rejected
+     * otherwise.
      */
     listenTls(port = 0, host = '127.0.0.1') {
       const named = WILDCARD.has(host) ? reachableAddress() : host;
-      const configured = config.ever_id?.issuer ? new URL(config.ever_id.issuer).hostname : null;
-      const tls = serverCertificate(localNames([named, ...(configured ? [configured] : [])]));
+      const configured = config.ever_id?.issuer ? new URL(config.ever_id.issuer) : null;
+      const only = [...TEST_CA_PERMITS.dns, ...TEST_CA_PERMITS.ips].join(', ');
+      if (configured?.protocol === 'https:' && !testCaPermits(configured.hostname))
+        return Promise.reject(
+          new Error(
+            `ever_id.issuer ${configured.href} is on ${configured.hostname}, which the TEST CA may not sign for (only ${only}): name a local or test host or a private address, or serve it behind your own TLS without the mock's (no --tls-port, TLS_PORT empty)`,
+          ),
+        );
+      if (!configured && !testCaPermits(named))
+        return Promise.reject(
+          new Error(
+            `the Ever ID issuer would be on ${named}, which the TEST CA may not sign for (only ${only}): listen on every address, a loopback or a private address, or set ever_id.issuer`,
+          ),
+        );
+      const tls = serverCertificate(localNames([named, ...(configured ? [configured.hostname] : [])]));
       tlsServer = createHttpsServer({ key: tls.key, cert: tls.cert }, onRequest);
       return new Promise((resolve) => {
         tlsServer.listen(port, host, () => {

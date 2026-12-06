@@ -128,10 +128,14 @@ function credentials(authorization, form) {
   return { error: 'no client authentication' };
 }
 
-/** The redirect back to the client: `redirect_uri` with the answer and the request's `state`. */
+/**
+ * The redirect back to the client: `redirect_uri` with the answer and the request's `state` added
+ * to its query (a query it has is kept, RFC 6749 section 3.1.2).
+ */
 function back(redirectUri, answer, state) {
-  const query = new URLSearchParams({ ...answer, ...(state ? { state } : {}) });
-  return { status: 302, body: undefined, headers: { location: `${redirectUri}?${query}` } };
+  const location = new URL(redirectUri);
+  for (const [k, v] of Object.entries({ ...answer, ...(state ? { state } : {}) })) location.searchParams.set(k, v);
+  return { status: 302, body: undefined, headers: { location: location.href } };
 }
 
 function authorize({ state, params }) {

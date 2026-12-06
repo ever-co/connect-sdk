@@ -106,8 +106,8 @@ sign-in: the person link (row 19) and the identity resolution (row 22).
 `GET /__mock/state` shows (`ever_id.issuer`; the command prints it at start):
 
 - listening with TLS (`--tls-port`; the image listens on 8443): `https://<address>:<tls port>/idp`.
-  On every address (`0.0.0.0`) the address is the machine's first IPv4 address other machines reach
-  (in a container, its own address);
+  On every address (`0.0.0.0`) the address is the machine's first private IPv4 address other
+  machines reach (in a container, its own address), else `127.0.0.1`;
 - otherwise: `http://127.0.0.1:<port>/idp`. A product's OpenID Connect client takes a plain-http
   issuer on its own machine only (Ever Gauzy refuses any other), so plain http suits a product
   that shares the mock's machine or namespace.
@@ -117,12 +117,20 @@ such as `https://localhost:8443/idp` for a container reached through a published
 prefixes the endpoints, which every listener serves whatever host a request names.
 
 **TLS.** The https listener's certificate is made at start under the TEST CA, for `localhost`,
-`mock-platform`, the machine's name and addresses, and the configured issuer's host. The TEST CA is
-an ECDSA P-256 key derived from a public seed, like the other TEST keys, and its certificate is
-fixed: `testCaPem()` from `@ever-co/connect-tools/mock-platform/tls` (`ever-mock-platform/tls` in
-this repository), or `GET /__mock/tls/ca` from a running mock. A Node product trusts it with
-`NODE_EXTRA_CA_CERTS=<file>`; the egress audit puts it beside the TEST root file
-(`/ever-audit/mock-platform-ca.pem`) and in its driver. Trust it in tests only.
+`mock-platform`, the machine's name and addresses, and the configured issuer's host, those the CA
+may sign for. The TEST CA is an ECDSA P-256 key derived from a public seed, like the other TEST
+keys, and its certificate is fixed: `testCaPem()` from `@ever-co/connect-tools/mock-platform/tls`
+(`ever-mock-platform/tls` in this repository), or `GET /__mock/tls/ca` from a running mock. A Node
+product trusts it with `NODE_EXTRA_CA_CERTS=<file>`; the egress audit puts it beside the TEST root
+file (`/ever-audit/mock-platform-ca.pem`) and in its driver.
+
+Trust it in tests only. Anyone can sign with its key, so its certificate carries critical name
+constraints: it signs for `localhost`, `mock-platform` and `test` and their subdomains, and for
+`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `::1` and `fc00::/7`
+(`TEST_CA_PERMITS`); a client that checks them (Node and OpenSSL, browsers, Windows) refuses a
+certificate under it for any other name or address. The machine's hostname and other addresses are
+left out of the mock's certificate, and `listenTls` refuses an https issuer on a host the CA may not
+sign for: serve such an issuer behind your own TLS, without `--tls-port`.
 
 **Endpoints** (ZITADEL's paths, under the issuer):
 
@@ -257,7 +265,8 @@ The mock's own tests (`tools/mock-platform/test/`) are the reference for how to 
 - `ever-id.test.mjs`: a whole sign-in at the Ever ID issuer through an installation's own client
   (discovery, authorization with PKCE, state and nonce, the code exchange, the ID token checked
   against the published key, userinfo), over plain http and over https under the TEST CA, then the
-  person link and the identity resolution of the person it signed in, and every refusal;
+  person link and the identity resolution of the person it signed in, and every refusal; the TEST
+  CA's name constraints (a certificate signed with its key for any other host fails in Node TLS);
 - `managed.test.mjs`: scenario `managed-backup`, a fixture executor on the SDK's managed-operation runner;
 - `issuance.test.mjs`: a deployment that issues no connect codes (`connect_issuance_off`), and the assertion rules;
 - `memberships.test.mjs`: a tenant link's members page by page, the product user of a person link, and the refusals (an unknown cursor, a link no longer held, `memberships_module_disabled`);

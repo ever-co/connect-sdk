@@ -35,6 +35,9 @@ platform). Versions are released together.
   not recorded; `GET /__mock/state` lists the sign-ins. `--tls-port` (`TLS_PORT`, 8443 in the image)
   serves the mock over https too, under a TEST CA (`@ever-co/connect-tools/mock-platform/tls`,
   `GET /__mock/tls/ca`), because the products take a plain-http issuer on their own machine only.
+  The TEST CA's key comes from a public seed, so its certificate's critical name constraints let
+  it sign for `localhost`, `mock-platform`, `*.test` and loopback and private addresses only
+  (`TEST_CA_PERMITS`): trusting it cannot let anyone impersonate another host.
   An `id_token` sent with an identity resolution is now checked. See `docs/mock-platform.md`.
 - Egress audit: the mock's Ever ID issuer is `https://<subnet>.252:8443/idp`, and its TEST CA is
   written beside the TEST root file (`/ever-audit/mock-platform-ca.pem`, for `NODE_EXTRA_CA_CERTS`)

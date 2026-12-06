@@ -9,6 +9,12 @@
 // P-256 key made for that run, for the names and addresses the mock answers on. No private key file
 // exists anywhere. node:crypto has no certificate writer, so the DER is written here: only the
 // fields a TLS client checks.
+//
+// Anyone can sign with the TEST CA's key (its seed is public), so the CA certificate carries
+// critical name constraints: it signs for local and test names and private addresses only
+// (TEST_CA_PERMITS). A client that checks them (OpenSSL and so Node, browsers, Windows) refuses a
+// certificate under this CA for any other host, so trusting it cannot let a real host be
+// impersonated. The mock's own certificate names only what the constraints permit.
 import {
   createECDH,
   createHash,
@@ -29,18 +35,32 @@ const CA_NAME = 'Ever mock platform TEST CA';
 const CA_NOT_BEFORE = new Date(Date.UTC(2026, 0, 1));
 const CA_NOT_AFTER = new Date(Date.UTC(2046, 0, 1));
 
+/**
+ * What the TEST CA may sign for (its permitted subtrees; nothing else): a DNS name that is one of
+ * `dns` or ends in `.<one of them>`, and an IP address in one of `ips` (loopback, the private IPv4
+ * ranges, IPv6 loopback and unique local addresses).
+ */
+export const TEST_CA_PERMITS = Object.freeze({
+  dns: Object.freeze(['localhost', 'mock-platform', 'test']),
+  ips: Object.freeze(['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '::1/128', 'fc00::/7']),
+});
+
 // The TEST CA certificate: makeTestCaCertificate() once, kept as it came out (testCa() checks it
-// still names the key the seed gives).
+// still names the key the seed gives and carries the name constraints of TEST_CA_PERMITS).
 const TEST_CA_CERTIFICATE = `-----BEGIN CERTIFICATE-----
-MIIBijCCATCgAwIBAgIQC/DX17R8gqiIGV8MNMgIeTAKBggqhkjOPQQDAjAlMSMw
+MIICPzCCAeSgAwIBAgIQC/DX17R8gqiIGV8MNMgIeTAKBggqhkjOPQQDAjAlMSMw
 IQYDVQQDDBpFdmVyIG1vY2sgcGxhdGZvcm0gVEVTVCBDQTAeFw0yNjAxMDEwMDAw
 MDBaFw00NjAxMDEwMDAwMDBaMCUxIzAhBgNVBAMMGkV2ZXIgbW9jayBwbGF0Zm9y
 bSBURVNUIENBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0YVie7rFj8dh4PkI
 rltuXDT/U8jNDDtmUgNKFBBrWyQyzngmkEAlQw+M71O1RSMpMnlL4VgwTnkk6uYs
-Aml5GaNCMEAwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYwHQYDVR0O
-BBYEFCJY7q7GDhK5FIiLdFsHLNQdqcFGMAoGCCqGSM49BAMCA0gAMEUCIQCWt+mh
-s94ByMR3CsVig/+Ise+lXrRSopawho2eGtI1BQIgKgUjNvLdUKjRk7ZPhsKRbghW
-lxkW/dbHMa5PrTFkLFs=
+Aml5GaOB9TCB8jAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjCBrwYD
+VR0eAQH/BIGkMIGhoIGeMAuCCWxvY2FsaG9zdDAPgg1tb2NrLXBsYXRmb3JtMAaC
+BHRlc3QwCocIfwAAAP8AAAAwCocICgAAAP8AAAAwCocIrBAAAP/wAAAwCocIwKgA
+AP//AAAwIocgAAAAAAAAAAAAAAAAAAAAAf////////////////////8wIocg/AAA
+AAAAAAAAAAAAAAAAAP4AAAAAAAAAAAAAAAAAAAAwHQYDVR0OBBYEFCJY7q7GDhK5
+FIiLdFsHLNQdqcFGMAoGCCqGSM49BAMCA0kAMEYCIQDVJnrbELW2dWK+iYQ0oOsl
+BH0r3XWk5ven9Fmp/1YSTQIhANOBj2X5cLdeQpA7C9MXGFVlZFJWvQnX5WmtZeEm
+hlKU
 -----END CERTIFICATE-----
 `;
 
@@ -121,6 +141,46 @@ export function ipBytes(address) {
   return Buffer.from(groups.flatMap((g) => [Number.parseInt(g, 16) >> 8, Number.parseInt(g, 16) & 0xff]));
 }
 
+/** The mask of a prefix length, over `length` bytes. */
+const prefixMask = (bits, length) =>
+  Buffer.from(Array.from({ length }, (_, i) => (0xff << (8 - Math.min(8, Math.max(0, bits - 8 * i)))) & 0xff));
+
+const PERMITTED_RANGES = TEST_CA_PERMITS.ips.map((cidr) => {
+  const [address, bits] = cidr.split('/');
+  const base = ipBytes(address);
+  return { base, mask: prefixMask(Number(bits), base.length) };
+});
+
+/**
+ * Whether the TEST CA may sign for this DNS name or IP address (TEST_CA_PERMITS): whether a
+ * certificate under it that names it can verify at all.
+ */
+export function testCaPermits(nameOrAddress) {
+  const value = String(nameOrAddress ?? '')
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '')
+    .toLowerCase();
+  const plain = value.split('%')[0];
+  if (isIPv4(plain) || isIPv6(plain)) {
+    const bytes = ipBytes(plain);
+    return PERMITTED_RANGES.some(
+      ({ base, mask }) => base.length === bytes.length && bytes.every((b, i) => (b & mask[i]) === (base[i] & mask[i])),
+    );
+  }
+  return DNS_NAME.test(value) && TEST_CA_PERMITS.dns.some((d) => value === d || value.endsWith(`.${d}`));
+}
+
+/** The TEST CA's NameConstraints: TEST_CA_PERMITS as its permitted subtrees, no excluded ones. */
+const nameConstraints = () =>
+  seq(
+    tlv(
+      0xa0,
+      ...TEST_CA_PERMITS.dns.map((d) => seq(tlv(0x82, Buffer.from(d, 'ascii')))),
+      ...PERMITTED_RANGES.map(({ base, mask }) => seq(tlv(0x87, Buffer.concat([base, mask])))),
+    ),
+  );
+const nameConstraintsExtension = () => extension('2.5.29.30', true, nameConstraints());
+
 function certificate({ serial, issuer, subject, notBefore, notAfter, spki, extensions, signer }) {
   const tbs = seq(
     explicit(0, integer(Buffer.from([2]))),
@@ -177,6 +237,8 @@ export function makeTestCaCertificate() {
       extension('2.5.29.19', true, seq(boolTrue())),
       // keyCertSign and cRLSign.
       extension('2.5.29.15', true, bits(Buffer.from([0x06]), 1)),
+      // Critical: a client that cannot check them refuses the CA rather than ignore them.
+      nameConstraintsExtension(),
       extension('2.5.29.14', false, octets(keyId(spki))),
     ],
     signer: privateKey,
@@ -193,6 +255,8 @@ export function testCa() {
   const cert = new X509Certificate(TEST_CA_CERTIFICATE);
   if (!cert.publicKey.equals(createPublicKey(privateKey)))
     throw new Error('TEST_CA_CERTIFICATE does not name the TEST CA key: make it again');
+  if (!cert.raw.includes(nameConstraintsExtension()))
+    throw new Error('TEST_CA_CERTIFICATE does not carry the name constraints of TEST_CA_PERMITS: make it again');
   ca = { privateKey, der: cert.raw, pem: TEST_CA_CERTIFICATE, keyId: keyId(spkiOf(privateKey)) };
   return ca;
 }
@@ -203,9 +267,10 @@ export const testCaPem = () => testCa().pem;
 const DNS_NAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
 
 /**
- * The names and addresses the mock answers on: the loopback names, `mock-platform` (its name in a
- * compose file), this machine's hostname and addresses, and any extra ones (the configured
- * issuer's host).
+ * The names and addresses the mock answers on that the TEST CA may sign for: the loopback names,
+ * `mock-platform` (its name in a compose file), this machine's hostname and addresses, and any
+ * extra ones (the configured issuer's host), each only if TEST_CA_PERMITS allows it (a public
+ * address or another hostname is left out).
  */
 export function localNames(extra = []) {
   const dns = new Set(['localhost', 'mock-platform']);
@@ -214,9 +279,9 @@ export function localNames(extra = []) {
     const value = String(raw ?? '')
       .replace(/^\[|\]$/g, '')
       .toLowerCase();
-    if (!value || value === '0.0.0.0' || value === '::') return;
+    if (!value || value === '0.0.0.0' || value === '::' || !testCaPermits(value)) return;
     if (isIPv4(value) || isIPv6(value.split('%')[0])) ips.add(value.split('%')[0]);
-    else if (DNS_NAME.test(value)) dns.add(value);
+    else dns.add(value);
   };
   add(hostname());
   for (const list of Object.values(networkInterfaces())) for (const a of list ?? []) if (!a.address.startsWith('fe80')) add(a.address);
@@ -225,11 +290,19 @@ export function localNames(extra = []) {
 }
 
 /**
- * A server certificate under the TEST CA for these names and addresses, with a P-256 key made for
- * it: {key, cert} as PEM (the certificate followed by the CA's), ready for `https.createServer`.
- * Valid from a day ago for 397 days, on the real clock (TLS clients check the real clock).
+ * A server certificate under the TEST CA for these names and addresses, those TEST_CA_PERMITS
+ * allows (the others are left out: no client would accept a certificate naming them), with a
+ * P-256 key made for it: {key, cert} as PEM (the certificate followed by the CA's), ready for
+ * `https.createServer`. Valid from a day ago for 397 days, on the real clock (TLS clients check
+ * the real clock).
  */
-export function serverCertificate({ dns = [], ips = [], now = Date.now() } = {}) {
+export function serverCertificate({ dns: names = [], ips: addresses = [], now = Date.now() } = {}) {
+  const dns = names.filter(testCaPermits);
+  const ips = addresses.filter(testCaPermits);
+  if (dns.length + ips.length === 0)
+    throw new Error(
+      `the TEST CA signs for none of the names and addresses given (only ${[...TEST_CA_PERMITS.dns, ...TEST_CA_PERMITS.ips].join(', ')})`,
+    );
   const authority = testCa();
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const spki = spkiOf(publicKey);

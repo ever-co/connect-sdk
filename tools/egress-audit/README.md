@@ -56,7 +56,8 @@ record. See *The Ever ID issuer* in [docs/mock-platform.md](../../docs/mock-plat
 
 The mock keeps its compose name `mock-platform` as an alias for the driver. A product's own `subnet`
 must be a /24 of a private range (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) for the mock's
-address to count as local (see [docs/mock-platform.md](../../docs/mock-platform.md)).
+address to count as local, and for the TEST CA, whose name constraints permit private addresses
+only, to sign for its issuer (see [docs/mock-platform.md](../../docs/mock-platform.md)).
 
 ## What is checked
 
