@@ -22,7 +22,7 @@ Errors, `Debug` and `Display` never carry a token, an assertion, a key or a docu
 Until the first release on crates.io, depend on the repository at a commit:
 
 ```toml
-ever-connect-sdk = { git = "https://github.com/ever-co/ever-connect-sdk", rev = "<commit>" }
+ever-connect-sdk = { git = "https://github.com/ever-co/connect-sdk", rev = "<commit>" }
 ```
 
 ## Verify an entitlement document
