@@ -63,6 +63,9 @@ product's "add it when the SDK lacks it" guard keeps the SDK's entry.
 
 ### Fixed
 
+- Rust: `ed25519-dalek` 3 (with `curve25519-dalek` 5.1) replaces 2.2 / 4.1.3, which `cargo deny`
+  refused under RUSTSEC-2026-0620 (AVX-512 backend scalar multiplication). The SDK's signing and
+  verifying code is unchanged; `pin-project-lite` 0.2.19 replaces the yanked 0.2.17.
 - `STEP_UP_EXCLUDED_KEYS` and `stepUpAllowed` / `step_up_allowed` list `works_apps` with
   `instance_url` and `counterparty_discoverable`: Ever Platform consents it in app.ever.co only and
   answers a product's own consent write for it `403 session_required`.
