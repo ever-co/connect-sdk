@@ -7,11 +7,11 @@ copying either tool:
 - `ever-mock-platform`: a mock of the Ever Platform API for continuous integration. It answers
   every outbound call of the modules with the platform's statuses, problem codes and response
   shapes, signs with TEST keys derived from public seeds, records every call, and makes no
-  outbound request ([docs/mock-platform.md](https://github.com/ever-co/ever-connect-sdk/blob/main/docs/mock-platform.md));
+  outbound request ([docs/mock-platform.md](https://github.com/ever-co/connect-sdk/blob/main/docs/mock-platform.md));
 - `ever-egress-audit`: proves a product makes no outbound call it should not, from its server
   processes and, with the browser leg, from its UI in a real browser
-  ([tools/egress-audit/README.md](https://github.com/ever-co/ever-connect-sdk/blob/main/tools/egress-audit/README.md),
-  [docs/egress-audit.md](https://github.com/ever-co/ever-connect-sdk/blob/main/docs/egress-audit.md)).
+  ([tools/egress-audit/README.md](https://github.com/ever-co/connect-sdk/blob/main/tools/egress-audit/README.md),
+  [docs/egress-audit.md](https://github.com/ever-co/connect-sdk/blob/main/docs/egress-audit.md)).
   Its `ui-routes` command writes and checks the route list from an Angular, Next.js or SolidStart
   router (the Angular one uses the product's own `typescript`, an optional peer dependency).
 
@@ -48,8 +48,8 @@ The mock serves plain HTTP and its documents name the https issuer `https://mock
 (`MOCK_ISSUER`). Point the SDK at the mock's local address and pass that issuer (the client's
 `issuer` option) and its TEST root (`testRootEntry()` in the file `EVER_PLATFORM_ROOT_KEYS_FILE`
 names); the SDK honours all three for a local base URL only
-([docs/mock-platform.md](https://github.com/ever-co/ever-connect-sdk/blob/main/docs/mock-platform.md)).
+([docs/mock-platform.md](https://github.com/ever-co/connect-sdk/blob/main/docs/mock-platform.md)).
 
 ## Licence
 
-See the [LICENSE](https://github.com/ever-co/ever-connect-sdk/blob/main/LICENSE) file at the root of the repository.
+See the [LICENSE](https://github.com/ever-co/connect-sdk/blob/main/LICENSE) file at the root of the repository.
