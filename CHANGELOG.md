@@ -6,6 +6,8 @@ platform). Versions are released together.
 
 ## Unreleased
 
+## 1.0.0-rc.9 (2026-12-07)
+
 ### Added
 
 - An App names its own product in the `User-Agent`: `userAgentProduct.product` (TypeScript) and
@@ -60,6 +62,9 @@ platform). Versions are released together.
 
 ### Changed
 
+- The npm packages are published from ever-co's own CI (the release workflow run in-cluster), which
+  has no GitHub OIDC identity: 1.0.0-rc.9 carries no npm provenance attestation (1.0.0-rc.8 does).
+  The workflow still attests provenance wherever it runs on GitHub-hosted Actions.
 - The contract follows Ever Platform's contract scope 1.8.0: the operation above, the
   `works_apps` integration (coming soon), Ever Rec among the products of `provisioning`, the
   fields an organization's own Apps carry, and two problem codes (`listing_changed`,
@@ -89,12 +94,30 @@ product's "add it when the SDK lacks it" guard keeps the SDK's entry.
 
 ### Fixed
 
+- Rust: `serde_json` 1.0.157, for RUSTSEC-2026-0649 (deserializing `RawValue` from a map skipped JSON
+  validation) and RUSTSEC-2026-0650 (parsing a `Value` from untrusted input could overflow the stack).
 - Rust: `ed25519-dalek` 3 (with `curve25519-dalek` 5.1) replaces 2.2 / 4.1.3, which `cargo deny`
   refused under RUSTSEC-2026-0620 (AVX-512 backend scalar multiplication). The SDK's signing and
   verifying code is unchanged; `pin-project-lite` 0.2.19 replaces the yanked 0.2.17.
 - `STEP_UP_EXCLUDED_KEYS` and `stepUpAllowed` / `step_up_allowed` list `works_apps` with
   `instance_url` and `counterparty_discoverable`: Ever Platform consents it in app.ever.co only and
   answers a product's own consent write for it `403 session_required`.
+
+### Also since 1.0.0-rc.8 (before this changelog began)
+
+- The App Launcher's two feeds (contract scope 1.7.0, outbound-call rows 36 and 37) and the launcher
+  data for a product's header; launcher tiles follow Ever Platform's deployment states.
+- Mock platform: an App connects as `kind: app` with its own connect code; docs on connecting an App
+  to Ever Platform.
+- Contract syncs with the platform: the installation client `DELETE` and the in-product consent
+  scheme, device-first connect (row 29), provision intents (row 26), contract scope 1.3.0 (lookup,
+  app mirror, billing link, usage and managed results served), company sign-in discovery, plugin
+  installs, provider access and App instances; a person link needs a sign-in through the
+  installation.
+- Egress audit: product services resolve compose names on Kubernetes runners, and driver steps time
+  out cleanly.
+- Rust: `url` 2.5.9 (RUSTSEC-2026-0592). Dev toolchain: patched `vite`, `esbuild` and `fast-uri`.
+  The npm `repository.url` and the image source label point at `ever-co/connect-sdk`.
 
 ### Upgrading from 1.0.0-rc.8
 

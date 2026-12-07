@@ -322,7 +322,7 @@ checksum = "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f"
 
 [[package]]
 name = "ever-connect-contracts"
-version = "1.0.0-rc.8"
+version = "1.0.0-rc.9"
 dependencies = [
  "jsonschema",
  "serde",
@@ -331,7 +331,7 @@ dependencies = [
 
 [[package]]
 name = "ever-connect-sdk"
-version = "1.0.0-rc.8"
+version = "1.0.0-rc.9"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -1395,9 +1395,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.151"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",
@@ -2044,7 +2044,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "1.0.0-rc.8"
+version = "1.0.0-rc.9"
 dependencies = [
  "prettyplease",
  "schemars",
