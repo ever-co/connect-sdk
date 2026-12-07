@@ -230,6 +230,8 @@ function evaluateBrowser(browser, { violations, faults, known, subnets, corednsL
     // How routes were opened and read: "path", or "hash" (a route is the path of a #/ fragment).
     routing: browser.routing ?? null,
     redirected: visits.filter((v) => v.ok && v.final_path && v.path && v.final_path !== v.path).map((v) => `${v.route} -> ${v.final_path}`),
+    // Hash routing: the routes opened again in a fresh document after they ended where the page was.
+    reopened: visits.filter((v) => v.ok && v.reopened === true).map((v) => v.route),
     route_list: browser.routeCheck ?? null,
     skipped: browser.skipped ?? [],
     checks: {
