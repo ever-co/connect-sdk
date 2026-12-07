@@ -6,7 +6,7 @@
   },
   "openapi": {
     "target": "contracts/openapi/ever-platform.v1.yaml",
-    "sha256": "5a69dae42e140e9f3cc4dded628244a4113c5aacbbc8cc9e16f332a62fb642e9",
+    "sha256": "7770ab811f91b6512a58141328c57c49162eb1070b6c59f8cf1e48562e727304",
     "pinned": {
       "source": "contracts/openapi/ever-api.v1.json",
       "sha256": "f899d45b552a728f4f727f5c831313142d99f62262901504d3525587e20c3991"
