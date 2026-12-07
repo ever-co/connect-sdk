@@ -28,8 +28,9 @@ npm install --save-dev @ever-co/connect-tools@next        # the mock platform an
 ```
 
 `1.0.0-rc.9` is a release candidate, published under the `next` dist-tag (without npm provenance:
-it is published from ever-co's own CI, which has no GitHub OIDC identity). Pin the exact version; the SDK depends on `@ever-co/connect-contracts` at the same version, so there is
-nothing else to add:
+it is published from ever-co's own CI, which has no GitHub OIDC identity). Pin the exact version;
+the SDK depends on `@ever-co/connect-contracts` at the same version, so there is nothing else to
+add:
 
 ```jsonc
 // package.json of the product
