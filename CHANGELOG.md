@@ -94,6 +94,8 @@ product's "add it when the SDK lacks it" guard keeps the SDK's entry.
 
 ### Fixed
 
+- Rust: `serde_json` 1.0.157, for RUSTSEC-2026-0649 (deserializing `RawValue` from a map skipped JSON
+  validation) and RUSTSEC-2026-0650 (parsing a `Value` from untrusted input could overflow the stack).
 - Rust: `ed25519-dalek` 3 (with `curve25519-dalek` 5.1) replaces 2.2 / 4.1.3, which `cargo deny`
   refused under RUSTSEC-2026-0620 (AVX-512 backend scalar multiplication). The SDK's signing and
   verifying code is unchanged; `pin-project-lite` 0.2.19 replaces the yanked 0.2.17.
