@@ -1,6 +1,6 @@
 {
   "name": "@ever-co/connect-tools",
-  "version": "1.0.0-rc.8",
+  "version": "1.0.0-rc.9",
   "description": "Dev-only tools for products that host the Ever Platform modules: the mock platform (ever-mock-platform) and the egress audit (ever-egress-audit). Products depend on it instead of copying either tool.",
   "license": "Apache-2.0",
   "private": false,
@@ -10,12 +10,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/ever-co/ever-connect-sdk.git",
+    "url": "https://github.com/ever-co/connect-sdk.git",
     "directory": "packages/ts/connect-tools"
   },
-  "homepage": "https://github.com/ever-co/ever-connect-sdk/tree/main/packages/ts/connect-tools#readme",
+  "homepage": "https://github.com/ever-co/connect-sdk/tree/main/packages/ts/connect-tools#readme",
   "bugs": {
-    "url": "https://github.com/ever-co/ever-connect-sdk/issues"
+    "url": "https://github.com/ever-co/connect-sdk/issues"
   },
   "bin": {
     "ever-mock-platform": "./dist/mock-platform/bin/ever-mock-platform.mjs",
@@ -26,6 +26,7 @@
     "./mock-platform/keys": "./dist/mock-platform/src/keys.mjs",
     "./mock-platform/crypto": "./dist/mock-platform/src/crypto.mjs",
     "./mock-platform/validate": "./dist/mock-platform/src/validate.mjs",
+    "./mock-platform/tls": "./dist/mock-platform/src/tls.mjs",
     "./egress-audit/assert": "./dist/egress-audit/assert.mjs",
     "./egress-audit/assert-call-log": "./dist/egress-audit/assert-call-log.mjs",
     "./egress-audit/static-hostnames": "./dist/egress-audit/static-hostnames.mjs",

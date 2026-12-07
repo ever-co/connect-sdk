@@ -8,15 +8,17 @@ RUN printf '{"name":"ever-mock-platform-image","private":true,"type":"module","d
 FROM node:26.12.1-alpine
 LABEL org.opencontainers.image.title="ever-mock-platform" \
       org.opencontainers.image.description="Mock of the Ever Platform API for product CI" \
-      org.opencontainers.image.source="https://github.com/ever-co/ever-connect-sdk"
+      org.opencontainers.image.source="https://github.com/ever-co/connect-sdk"
 WORKDIR /mock
 COPY --from=deps /mock/node_modules ./node_modules
 COPY package.json ./package.json
 COPY bin ./bin
 COPY src ./src
 COPY contracts ./contracts
-ENV PORT=8080 HOST=0.0.0.0 NODE_ENV=production
+# TLS_PORT: the same mock over https (a certificate under the TEST CA, made at start), where its
+# Ever ID issuer is served: https://<the container's address>:8443/idp unless EVER_ID_ISSUER names it.
+ENV PORT=8080 TLS_PORT=8443 HOST=0.0.0.0 NODE_ENV=production
 USER node
-EXPOSE 8080
+EXPOSE 8080 8443
 HEALTHCHECK --interval=5s --timeout=3s --retries=10 CMD wget -qO- http://127.0.0.1:8080/__mock/healthz >/dev/null || exit 1
 ENTRYPOINT ["node", "bin/ever-mock-platform.mjs"]

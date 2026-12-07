@@ -27,14 +27,15 @@ npm install @ever-co/connect-sdk@next                     # pnpm add / yarn add 
 npm install --save-dev @ever-co/connect-tools@next        # the mock platform and the egress audit, for tests
 ```
 
-`1.0.0-rc.8` is a release candidate, published under the `next` dist-tag with npm provenance. Pin
-the exact version; the SDK depends on `@ever-co/connect-contracts` at the same version, so there is
-nothing else to add:
+`1.0.0-rc.9` is a release candidate, published under the `next` dist-tag (without npm provenance:
+it is published from ever-co's own CI, which has no GitHub OIDC identity). Pin the exact version;
+the SDK depends on `@ever-co/connect-contracts` at the same version, so there is nothing else to
+add:
 
 ```jsonc
 // package.json of the product
-"dependencies": { "@ever-co/connect-sdk": "1.0.0-rc.8" },
-"devDependencies": { "@ever-co/connect-tools": "1.0.0-rc.8" }
+"dependencies": { "@ever-co/connect-sdk": "1.0.0-rc.9" },
+"devDependencies": { "@ever-co/connect-tools": "1.0.0-rc.9" }
 ```
 
 Do not copy the sources into a product: depend on the package, so every product verifies with the
@@ -112,6 +113,29 @@ try {
   await rereadState(); // the integration states and the entitlement documents, through REST
   if (error.lastId) await client.instances.ackEvents(error.lastId);
   store.feedCursor = error.lastId ?? null; // no position named: read the feed again from its start
+}
+```
+
+The membership events in between are gone too: re-read the members of each linked organization
+(`GET /v1/instances/me/tenant-links/{link}/memberships`, row 38). `tenantLinks.memberships(linkId,
+{ cursor, limit })` reads one page; `tenantLinks.allMemberships(linkId)` reads every page (100 a
+page) and stops with a `PagingError` (`cursor_repeated`, `too_many_pages` after `maxPages`, default
+1,000, or `malformed_page`) instead of answering part of the list. `readPages` and `readAllPages`
+do the same for any cursor-paged list.
+
+```ts
+import { PagingError, ProblemError } from '@ever-co/connect-sdk';
+
+for (const link of store.activeLinks()) {
+  try {
+    const members = await client.instances.tenantLinks.allMemberships(link.id);
+    await applyMembers(link, members); // only now remove the people the whole list no longer names
+  } catch (error) {
+    // This deployment of Ever Platform sends no membership events: nothing to re-read.
+    if (error instanceof ProblemError && error.status === 404 && error.code === 'module_disabled') continue;
+    if (error instanceof PagingError || error instanceof ProblemError) break; // keep everyone; retry at the next resync
+    throw error;
+  }
 }
 ```
 

@@ -209,13 +209,12 @@ function requestCases() {
       { hashes: [{ kind: 'vat', salt_version: 1, hash: hex64('identifier/vat') }] },
       { 'extra-field': (b) => [{ hashes: [{ ...b.hashes[0], value: 'BG123456789' }] }, '/hashes/0/value'] },
     ),
+    // The pinned body is closed; 1 to 100 unique hashes of 64 lowercase hex characters is checked
+    // by the server (422 hashes_invalid), not by the schema (the mock answers it the same way).
     lookup: c(
       'LookupRequest',
       { salt_version: 1, hashes: [hex64('lookup/1'), hex64('lookup/2')] },
-      {
-        'too-many': () => [{ salt_version: 1, hashes: Array.from({ length: 101 }, (_, i) => hex64(`lookup/many/${i}`)) }, '/hashes'],
-        'extra-field': (b) => [extra(b), '/unexpected_field'],
-      },
+      { 'extra-field': (b) => [extra(b), '/unexpected_field'] },
     ),
     'oidc-client': c(
       'OidcClientRequest',
@@ -305,10 +304,13 @@ function requestCases() {
     'intent-complete': c(
       'IntentComplete',
       { instance_id: IDS.instance, product_tenant_id: 'tenant-3', product_org_id: 'org-3', product_user_ref: 'user-3', result: 'created' },
-      { 'null-id': (b) => [{ ...b, product_org_id: null }, '/product_org_id'], 'extra-field': (b) => [extra(b), '/unexpected_field'] },
+      {
+        'null-id': (b) => [{ ...b, product_tenant_id: null }, '/product_tenant_id'],
+        'extra-field': (b) => [extra(b), '/unexpected_field'],
+      },
     ),
     'install-status': c(
-      'InstallStatus',
+      'InstallStatusReport',
       { state: 'installed', external_ref: 'plugin-42' },
       { 'extra-field': (b) => [extra(b), '/unexpected_field'] },
     ),
@@ -365,7 +367,7 @@ function requestCases() {
       { 'extra-field': (b) => [extra(b), '/unexpected_field'] },
     ),
     'provider-grant-status': c(
-      'ProviderGrantStatus',
+      'ProviderGrantStatusReport',
       { grant_id: ulid('grant/1'), status: 'accepted', product_user_ref: 'user-9' },
       { 'extra-field': (b) => [extra(b, 'email', 'jane@example.com'), '/email'] },
     ),

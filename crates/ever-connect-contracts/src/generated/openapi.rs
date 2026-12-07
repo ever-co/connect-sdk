@@ -93,62 +93,150 @@ pub mod components {
             value.parse()
         }
     }
-    ///`BillingLink`
+    /**An app or Work the organization owns: mirrored from the product that built it (the source of
+    truth; only `public_on_profile` and `listing_id` are edited here), or added by the organization
+    itself (`source_system: manual`), which then also owns its name, description, address and icon,
+    and says whether it is `live`.*/
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct App {
+        ///`none`, `ever` or `oss`.
+        pub base_kind: ::std::string::String,
+        ///What it is based on (`ever:gauzy`, `oss:calcom/cal.diy`).
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub base_ref: ::std::option::Option<::std::string::String>,
+        ///Its deployments.
+        pub deployments: ::std::vec::Vec<AppDeployment>,
+        ///The organization's own words about an App it added itself; `null` on a mirrored one.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub description: ::std::option::Option<::std::string::String>,
+        /**The version of the icon of an App the organization added itself (32 hexadecimal
+        characters that change whenever the picture does); `null` when it has none, and on a
+        mirrored one. The picture itself is never part of an App's answer: it is served at
+        `GET /v1/apps/{app}/icon` (add `?v=<icon_version>` so the address changes with it).*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub icon_version: ::std::option::Option<::std::string::String>,
+        ///The app.
+        pub id: ::std::string::String,
+        ///The marketplace install it came from, when its lineage names one.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub install_id: ::std::option::Option<::std::string::String>,
+        ///`app` or `work`.
+        pub kind: ::std::string::String,
+        ///Its marketplace listing.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub listing_id: ::std::option::Option<::std::string::String>,
+        ///When it was last mirrored.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub mirrored_at: ::std::option::Option<::std::string::String>,
+        ///Its name.
+        pub name: ::std::string::String,
+        ///The organization.
+        pub org_id: ::std::string::String,
+        ///Shown on the organization's profile.
+        pub public_on_profile: bool,
+        ///Its slug in the source product.
+        pub slug: ::std::string::String,
+        ///The instance that mirrors it.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub source_instance_id: ::std::option::Option<::std::string::String>,
+        /**The tenant link a mirrored app arrived under (an organization may link several workspaces
+        of one product: this says which one the app is of). The platform sets it from the link
+        the mirror was accepted under; `null` on an App the organization added itself, and once
+        that link is gone.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub source_link_id: ::std::option::Option<::std::string::String>,
+        ///Its id in the source product.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub source_ref: ::std::option::Option<::std::string::String>,
+        ///`works`, `marketplace` or `manual`.
+        pub source_system: ::std::string::String,
+        ///The source's version of it.
+        pub source_version: i64,
+        /**`draft`, `registered`, `building`, `live`, `paused`, `archived` or `deleted`. An App the
+        organization added itself is `registered` until the organization says it is `live`, and
+        `archived` once removed; only a `live` app is shown on the organization's public page.*/
+        pub status: ::std::string::String,
+        /**The `https` address of an App the organization added itself; `null` on a mirrored one
+        (its addresses are on its deployments).*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub url: ::std::option::Option<::std::string::String>,
+        ///The source product's kind of Work (open vocabulary).
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub work_kind: ::std::option::Option<::std::string::String>,
+    }
+    ///One deployment of an app (open vocabulary: an unknown target is shown as reported).
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct AppDeployment {
+        ///The app.
+        pub app_id: ::std::string::String,
+        ///`production` or `preview`.
+        pub environment: ::std::string::String,
+        ///The deployment.
+        pub id: ::std::string::String,
+        ///The connected instance it is, when it is one.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub instance_id: ::std::option::Option<::std::string::String>,
+        ///`ever`, `customer` or `third_party`.
+        pub managed_by: ::std::string::String,
+        ///When it was last observed.
+        pub observed_at: ::std::string::String,
+        ///The provider.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub provider: ::std::option::Option<::std::string::String>,
+        ///The deploy shape.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub shape: ::std::option::Option<::std::string::String>,
+        ///`pending`, `ready`, `error`, `canceled`, `timeout` or `retired`.
+        pub status: ::std::string::String,
+        ///Where it runs (`ever-works`, `vercel`, `k8s`, `your-cluster`, ...).
+        pub target: ::std::string::String,
+        ///Its public address, when it has one.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub url: ::std::option::Option<::std::string::String>,
+    }
+    ///One page of apps.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct AppPage {
+        ///The apps on this page.
+        pub items: ::std::vec::Vec<App>,
+        ///The cursor of the next page, `null` on the last one.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub next_cursor: ::std::option::Option<::std::string::String>,
+    }
+    ///The link. The customer is not repeated.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct BillingLink {
-        pub created_at: Timestamp,
-        pub id: Ulid,
-        pub instance_id: Ulid,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        ///When it was made.
+        pub created_at: ::std::string::String,
+        ///The billing link.
+        pub id: ::std::string::String,
+        ///The installation.
+        pub instance_id: ::std::string::String,
+        ///The organization of the tenant link.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub org_id: ::std::option::Option<::std::string::String>,
+        ///The product tenant.
         pub product_tenant_id: ::std::string::String,
     }
-    ///Reported by an Ever-operated instance under integration `billing_link` (declared field `tenant.stripeCustomerId` only).
+    ///What the installation reports: the declared field only.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct BillingLinkCreate {
+        ///The provider customer (`cus_…`).
         pub customer_ref: ::std::string::String,
+        ///The product tenant: the tenant of the link in `Ever-Link-Id`.
         pub product_tenant_id: ::std::string::String,
     }
-    ///`Compat`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct Compat {
-        pub product: ProductCode,
-        ///semver range.
-        pub version_range: ::std::string::String,
-    }
-    ///Connect code `EVC-XXXX-XXXX-XXXX` (Crockford base32, no I L O U; case-insensitive on input).
-    #[derive(
-        ::serde::Deserialize, ::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
-    )]
-    #[serde(transparent)]
-    pub struct ConnectCodeValue(pub ::std::string::String);
-    impl ::std::ops::Deref for ConnectCodeValue {
-        type Target = ::std::string::String;
-        fn deref(&self) -> &::std::string::String {
-            &self.0
-        }
-    }
-    impl ::std::convert::From<ConnectCodeValue> for ::std::string::String {
-        fn from(value: ConnectCodeValue) -> Self {
-            value.0
-        }
-    }
-    impl ::std::convert::From<::std::string::String> for ConnectCodeValue {
-        fn from(value: ::std::string::String) -> Self {
-            Self(value)
-        }
-    }
-    impl ::std::fmt::Display for ConnectCodeValue {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            self.0.fmt(f)
-        }
-    }
-    impl ::std::str::FromStr for ConnectCodeValue {
-        type Err = ::std::convert::Infallible;
-        fn from_str(value: &str) -> ::std::result::Result<Self, Self::Err> {
-            Ok(Self(value.to_string()))
-        }
+    ///URLs the product reports.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+    #[serde(deny_unknown_fields)]
+    pub struct CompletionUrls {
+        ///The product's API.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub api: ::std::option::Option<::std::string::String>,
+        ///The product's web app.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub app: ::std::option::Option<::std::string::String>,
     }
     ///The kind of deployment an installation is.
     #[derive(
@@ -170,6 +258,8 @@ pub mod components {
         SelfHosted,
         #[serde(rename = "works_app")]
         WorksApp,
+        #[serde(rename = "app")]
+        App,
     }
     impl ::std::fmt::Display for ConnectKind {
         fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -177,6 +267,7 @@ pub mod components {
                 Self::Cloud => f.write_str("cloud"),
                 Self::SelfHosted => f.write_str("self_hosted"),
                 Self::WorksApp => f.write_str("works_app"),
+                Self::App => f.write_str("app"),
             }
         }
     }
@@ -187,6 +278,7 @@ pub mod components {
                 "cloud" => Ok(Self::Cloud),
                 "self_hosted" => Ok(Self::SelfHosted),
                 "works_app" => Ok(Self::WorksApp),
+                "app" => Ok(Self::App),
                 _ => Err("invalid value".into()),
             }
         }
@@ -204,6 +296,21 @@ pub mod components {
         ) -> ::std::result::Result<Self, self::error::ConversionError> {
             value.parse()
         }
+    }
+    /**A connect key as a public JWK (RFC 8037): the public half of the Ed25519 key pair an installation
+    generates. A private key (`d`) is refused. The platform assigns the key id: a `kid` sent here is
+    ignored, and the answer names the one to use.*/
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ConnectPublicJwk {
+        ///`Ed25519`.
+        pub crv: ::std::string::String,
+        ///Ignored: the platform assigns the key id.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub kid: ::std::option::Option<::std::string::String>,
+        ///`OKP`.
+        pub kty: ::std::string::String,
+        ///base64url (no padding) of the 32 public-key bytes.
+        pub x: ::std::string::String,
     }
     ///The consent part of `IntegrationPut`.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -401,215 +508,90 @@ pub mod components {
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub next_cursor: ::std::option::Option<::std::string::String>,
     }
-    ///Device-first connect; the instance shows the user code and polls for the token.
+    /**Device-first connect: the installation asks for a code with its own Ed25519 connect
+    key, shows the `user_code` to its operator, and polls `POST /v1/connect/token` until an owner
+    or admin of an organization approves the code on app.ever.co `/connect`. The key is parked
+    with the code: only an assertion signed with it completes the connect. The body carries no
+    address or any other field outside this schema.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct DeviceRequest {
-        pub install_source: InstallSource,
+        /**Where it was installed from, read from its environment (`self-hosted`, `ever.sh`,
+        `partner:<slug>`, ...); never inferred.*/
+        pub install_source: ::std::string::String,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub kind: ::std::option::Option<DeviceRequestKind>,
-        pub product: ProductCode,
-        pub public_jwk: Jwk,
-        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
-        pub serves_products: ::std::vec::Vec<ProductCode>,
-        pub version: SemVer,
+        pub kind: ::std::option::Option<ConnectKind>,
+        ///The product the installation runs.
+        pub product: ::std::string::String,
+        /**Its connect key: an Ed25519 public JWK (`kty: OKP`, `crv: Ed25519`, `x`); the platform
+        assigns its `kid`.*/
+        pub public_jwk: ConnectPublicJwk,
+        ///The products it serves besides its own (at most five).
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub serves_products: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+        ///Its version (`major.minor.patch[-suffix]`).
+        pub version: ::std::string::String,
     }
-    ///`DeviceRequestKind`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum DeviceRequestKind {
-        #[serde(rename = "cloud")]
-        Cloud,
-        #[serde(rename = "self_hosted")]
-        SelfHosted,
-        #[serde(rename = "works_app")]
-        WorksApp,
-    }
-    impl ::std::fmt::Display for DeviceRequestKind {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Cloud => f.write_str("cloud"),
-                Self::SelfHosted => f.write_str("self_hosted"),
-                Self::WorksApp => f.write_str("works_app"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for DeviceRequestKind {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "cloud" => Ok(Self::Cloud),
-                "self_hosted" => Ok(Self::SelfHosted),
-                "works_app" => Ok(Self::WorksApp),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for DeviceRequestKind {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for DeviceRequestKind {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`DeviceResponse`
+    ///A device code and the code to show (RFC 8628 section 3.2). `Cache-Control: no-store`.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct DeviceResponse {
-        ///32 random bytes, base64url; held by the instance only.
+        ///32 random bytes, base64url: held by the installation only, sent with every poll.
         pub device_code: ::std::string::String,
+        ///Seconds until the codes stop working.
         pub expires_in: i64,
+        ///The least number of seconds between two polls.
         pub interval: i64,
-        pub user_code: ConnectCodeValue,
+        /**The key id the platform assigned to the parked key: the `iss`, `sub` and `kid` of the
+        poll's assertion, and the instance's `kid` once it is connected.*/
+        pub kid: ::std::string::String,
+        /**`EVC-XXXX-XXXX-XXXX`: what the installation shows its operator, typed by an owner or
+        admin on the verification page.*/
+        pub user_code: ::std::string::String,
+        ///The verification page (the portal's `/connect`).
         pub verification_uri: ::std::string::String,
+        ///The verification page with the code filled in (`?user_code=`).
         pub verification_uri_complete: ::std::string::String,
     }
-    ///`DeviceTokenRequest`
+    /**One poll of the device-first connect (RFC 8628 section 3.4 with an RFC 7523 assertion): the
+    device code and an assertion signed with the parked connect key, `iss = sub = <kid>` (the key
+    id the platform assigns, the same as `kid` in the answer), `aud = <api origin>/v1/connect/token`,
+    `device_code_hash` = base64url (no padding) of the SHA-256 of this device code, a random `jti`
+    (used once), `iat`, and `exp` at most 300 s after `iat`. Sign a fresh assertion for every poll.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct DeviceTokenRequest {
-        ///RFC 7523 assertion signed by the key presented at `POST /v1/connect/device`.
+        ///The signed assertion.
         pub client_assertion: ::std::string::String,
+        ///The device code `POST /v1/connect/device` answered.
         pub device_code: ::std::string::String,
     }
-    ///`DeviceTokenResponse`
+    ///The connected installation, its first token and where it calls next.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct DeviceTokenResponse {
-        ///`evit_…`: opaque, one hour; keep it in memory only.
+        ///`evit_...`: opaque, one hour; keep it in memory only.
         pub access_token: ::std::string::String,
+        ///The entitlement document.
         pub entitlement_endpoint: ::std::string::String,
-        ///Seconds it lives (3600).
+        ///Seconds the token lives.
         pub expires_in: i64,
+        ///The event feed.
         pub feed_endpoint: ::std::string::String,
-        pub instance_id: Ulid,
+        ///The instance id: the `iss` and `sub` of its assertions from now on.
+        pub instance_id: ::std::string::String,
+        ///The key manifest as `/.well-known/ever-keys.json` serves it.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub keys: ::std::option::Option<KeyManifest>,
+        pub keys:
+            ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+        ///The key id of its connect key (the assertion's `kid`).
         pub kid: ::std::string::String,
-        pub status: DeviceTokenResponseStatus,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub link: ::std::option::Option<LinkedTenant>,
+        ///`active`.
+        pub status: ::std::string::String,
+        ///`POST` an instance assertion here for the next tokens.
+        pub token_endpoint: ::std::string::String,
         ///`Bearer`.
         pub token_type: ::std::string::String,
-    }
-    ///`DeviceTokenResponseStatus`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum DeviceTokenResponseStatus {
-        #[serde(rename = "active")]
-        Active,
-        #[serde(rename = "pending_approval")]
-        PendingApproval,
-    }
-    impl ::std::fmt::Display for DeviceTokenResponseStatus {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Active => f.write_str("active"),
-                Self::PendingApproval => f.write_str("pending_approval"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for DeviceTokenResponseStatus {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "active" => Ok(Self::Active),
-                "pending_approval" => Ok(Self::PendingApproval),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for DeviceTokenResponseStatus {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for DeviceTokenResponseStatus {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///Additive vocabulary of what a discoverable organization advertises to counterparties.
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum DiscoverableFeature {
-        #[serde(rename = "pay")]
-        Pay,
-        #[serde(rename = "invoice_exchange")]
-        InvoiceExchange,
-        #[serde(rename = "listings")]
-        Listings,
-    }
-    impl ::std::fmt::Display for DiscoverableFeature {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Pay => f.write_str("pay"),
-                Self::InvoiceExchange => f.write_str("invoice_exchange"),
-                Self::Listings => f.write_str("listings"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for DiscoverableFeature {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "pay" => Ok(Self::Pay),
-                "invoice_exchange" => Ok(Self::InvoiceExchange),
-                "listings" => Ok(Self::Listings),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for DiscoverableFeature {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for DiscoverableFeature {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
     }
     ///Empty JSON object body.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
@@ -692,6 +674,10 @@ pub mod components {
         IntegrationNotAvailable,
         #[serde(rename = "entitlement_required")]
         EntitlementRequired,
+        #[serde(rename = "publishing_unavailable")]
+        PublishingUnavailable,
+        #[serde(rename = "section_not_available")]
+        SectionNotAvailable,
         #[serde(rename = "tier_required")]
         TierRequired,
         #[serde(rename = "limit_exceeded")]
@@ -708,6 +694,16 @@ pub mod components {
         ModuleDisabled,
         #[serde(rename = "handle_taken")]
         HandleTaken,
+        #[serde(rename = "totp_required")]
+        TotpRequired,
+        #[serde(rename = "totp_invalid")]
+        TotpInvalid,
+        #[serde(rename = "totp_locked")]
+        TotpLocked,
+        #[serde(rename = "totp_already_enrolled")]
+        TotpAlreadyEnrolled,
+        #[serde(rename = "notice_period_running")]
+        NoticePeriodRunning,
         #[serde(rename = "handle_reserved")]
         HandleReserved,
         #[serde(rename = "handle_retired")]
@@ -716,16 +712,46 @@ pub mod components {
         HandleInvalid,
         #[serde(rename = "handle_held")]
         HandleHeld,
+        #[serde(rename = "domain_denied")]
+        DomainDenied,
+        #[serde(rename = "domain_taken")]
+        DomainTaken,
         #[serde(rename = "handle_held_by_you")]
         HandleHeldByYou,
+        #[serde(rename = "hold_expired")]
+        HoldExpired,
+        #[serde(rename = "hold_renewals_exhausted")]
+        HoldRenewalsExhausted,
+        #[serde(rename = "claimant_has_handle")]
+        ClaimantHasHandle,
+        #[serde(rename = "release_forbidden")]
+        ReleaseForbidden,
         #[serde(rename = "code_invalid")]
         CodeInvalid,
         #[serde(rename = "code_expired")]
         CodeExpired,
+        #[serde(rename = "code_already_revealed")]
+        CodeAlreadyRevealed,
+        #[serde(rename = "origin_not_allowed")]
+        OriginNotAllowed,
         #[serde(rename = "product_mismatch")]
         ProductMismatch,
         #[serde(rename = "product_not_supported")]
         ProductNotSupported,
+        #[serde(rename = "product_not_provisionable")]
+        ProductNotProvisionable,
+        #[serde(rename = "job_in_progress")]
+        JobInProgress,
+        #[serde(rename = "not_job_owner")]
+        NotJobOwner,
+        #[serde(rename = "tier_not_available")]
+        TierNotAvailable,
+        #[serde(rename = "checkout_email_mismatch")]
+        CheckoutEmailMismatch,
+        #[serde(rename = "intent_expired")]
+        IntentExpired,
+        #[serde(rename = "intent_consumed")]
+        IntentConsumed,
         #[serde(rename = "key_mismatch")]
         KeyMismatch,
         #[serde(rename = "signature_invalid")]
@@ -750,6 +776,24 @@ pub mod components {
         BillingActive,
         #[serde(rename = "sso_required")]
         SsoRequired,
+        #[serde(rename = "sso_bound")]
+        SsoBound,
+        #[serde(rename = "domain_not_verified")]
+        DomainNotVerified,
+        #[serde(rename = "saml_unsupported")]
+        SamlUnsupported,
+        #[serde(rename = "sso_already_enabled")]
+        SsoAlreadyEnabled,
+        #[serde(rename = "sso_decommissioning")]
+        SsoDecommissioning,
+        #[serde(rename = "sso_test_required")]
+        SsoTestRequired,
+        #[serde(rename = "sso_not_enabled")]
+        SsoNotEnabled,
+        #[serde(rename = "link_conflict")]
+        LinkConflict,
+        #[serde(rename = "grant_not_accepted")]
+        GrantNotAccepted,
         #[serde(rename = "reauth_required")]
         ReauthRequired,
         #[serde(rename = "session_required")]
@@ -804,6 +848,8 @@ pub mod components {
         ChecklistIncomplete,
         #[serde(rename = "scope_version_outdated")]
         ScopeVersionOutdated,
+        #[serde(rename = "consent_required")]
+        ConsentRequired,
         #[serde(rename = "method_not_allowed")]
         MethodNotAllowed,
         #[serde(rename = "payload_too_large")]
@@ -834,6 +880,18 @@ pub mod components {
         TooManyStreams,
         #[serde(rename = "keys_unavailable")]
         KeysUnavailable,
+        #[serde(rename = "start_disabled")]
+        StartDisabled,
+        #[serde(rename = "turnstile_failed")]
+        TurnstileFailed,
+        #[serde(rename = "invalid_request")]
+        InvalidRequest,
+        #[serde(rename = "file_rejected")]
+        FileRejected,
+        #[serde(rename = "listing_changed")]
+        ListingChanged,
+        #[serde(rename = "licence_check_required")]
+        LicenceCheckRequired,
         #[serde(rename = "internal_error")]
         InternalError,
     }
@@ -859,6 +917,8 @@ pub mod components {
                 Self::DeniedByPolicy => f.write_str("denied_by_policy"),
                 Self::IntegrationNotAvailable => f.write_str("integration_not_available"),
                 Self::EntitlementRequired => f.write_str("entitlement_required"),
+                Self::PublishingUnavailable => f.write_str("publishing_unavailable"),
+                Self::SectionNotAvailable => f.write_str("section_not_available"),
                 Self::TierRequired => f.write_str("tier_required"),
                 Self::LimitExceeded => f.write_str("limit_exceeded"),
                 Self::RateLimited => f.write_str("rate_limited"),
@@ -867,15 +927,35 @@ pub mod components {
                 Self::StaleVersion => f.write_str("stale_version"),
                 Self::ModuleDisabled => f.write_str("module_disabled"),
                 Self::HandleTaken => f.write_str("handle_taken"),
+                Self::TotpRequired => f.write_str("totp_required"),
+                Self::TotpInvalid => f.write_str("totp_invalid"),
+                Self::TotpLocked => f.write_str("totp_locked"),
+                Self::TotpAlreadyEnrolled => f.write_str("totp_already_enrolled"),
+                Self::NoticePeriodRunning => f.write_str("notice_period_running"),
                 Self::HandleReserved => f.write_str("handle_reserved"),
                 Self::HandleRetired => f.write_str("handle_retired"),
                 Self::HandleInvalid => f.write_str("handle_invalid"),
                 Self::HandleHeld => f.write_str("handle_held"),
+                Self::DomainDenied => f.write_str("domain_denied"),
+                Self::DomainTaken => f.write_str("domain_taken"),
                 Self::HandleHeldByYou => f.write_str("handle_held_by_you"),
+                Self::HoldExpired => f.write_str("hold_expired"),
+                Self::HoldRenewalsExhausted => f.write_str("hold_renewals_exhausted"),
+                Self::ClaimantHasHandle => f.write_str("claimant_has_handle"),
+                Self::ReleaseForbidden => f.write_str("release_forbidden"),
                 Self::CodeInvalid => f.write_str("code_invalid"),
                 Self::CodeExpired => f.write_str("code_expired"),
+                Self::CodeAlreadyRevealed => f.write_str("code_already_revealed"),
+                Self::OriginNotAllowed => f.write_str("origin_not_allowed"),
                 Self::ProductMismatch => f.write_str("product_mismatch"),
                 Self::ProductNotSupported => f.write_str("product_not_supported"),
+                Self::ProductNotProvisionable => f.write_str("product_not_provisionable"),
+                Self::JobInProgress => f.write_str("job_in_progress"),
+                Self::NotJobOwner => f.write_str("not_job_owner"),
+                Self::TierNotAvailable => f.write_str("tier_not_available"),
+                Self::CheckoutEmailMismatch => f.write_str("checkout_email_mismatch"),
+                Self::IntentExpired => f.write_str("intent_expired"),
+                Self::IntentConsumed => f.write_str("intent_consumed"),
                 Self::KeyMismatch => f.write_str("key_mismatch"),
                 Self::SignatureInvalid => f.write_str("signature_invalid"),
                 Self::UnlinkedOrg => f.write_str("unlinked_org"),
@@ -888,6 +968,15 @@ pub mod components {
                 Self::ReceiptFinal => f.write_str("receipt_final"),
                 Self::BillingActive => f.write_str("billing_active"),
                 Self::SsoRequired => f.write_str("sso_required"),
+                Self::SsoBound => f.write_str("sso_bound"),
+                Self::DomainNotVerified => f.write_str("domain_not_verified"),
+                Self::SamlUnsupported => f.write_str("saml_unsupported"),
+                Self::SsoAlreadyEnabled => f.write_str("sso_already_enabled"),
+                Self::SsoDecommissioning => f.write_str("sso_decommissioning"),
+                Self::SsoTestRequired => f.write_str("sso_test_required"),
+                Self::SsoNotEnabled => f.write_str("sso_not_enabled"),
+                Self::LinkConflict => f.write_str("link_conflict"),
+                Self::GrantNotAccepted => f.write_str("grant_not_accepted"),
                 Self::ReauthRequired => f.write_str("reauth_required"),
                 Self::SessionRequired => f.write_str("session_required"),
                 Self::StepUpRequired => f.write_str("step_up_required"),
@@ -915,6 +1004,7 @@ pub mod components {
                 Self::SlugReserved => f.write_str("slug_reserved"),
                 Self::ChecklistIncomplete => f.write_str("checklist_incomplete"),
                 Self::ScopeVersionOutdated => f.write_str("scope_version_outdated"),
+                Self::ConsentRequired => f.write_str("consent_required"),
                 Self::MethodNotAllowed => f.write_str("method_not_allowed"),
                 Self::PayloadTooLarge => f.write_str("payload_too_large"),
                 Self::UnsupportedMediaType => f.write_str("unsupported_media_type"),
@@ -930,6 +1020,12 @@ pub mod components {
                 Self::RealtimeBusy => f.write_str("realtime_busy"),
                 Self::TooManyStreams => f.write_str("too_many_streams"),
                 Self::KeysUnavailable => f.write_str("keys_unavailable"),
+                Self::StartDisabled => f.write_str("start_disabled"),
+                Self::TurnstileFailed => f.write_str("turnstile_failed"),
+                Self::InvalidRequest => f.write_str("invalid_request"),
+                Self::FileRejected => f.write_str("file_rejected"),
+                Self::ListingChanged => f.write_str("listing_changed"),
+                Self::LicenceCheckRequired => f.write_str("licence_check_required"),
                 Self::InternalError => f.write_str("internal_error"),
             }
         }
@@ -957,6 +1053,8 @@ pub mod components {
                 "denied_by_policy" => Ok(Self::DeniedByPolicy),
                 "integration_not_available" => Ok(Self::IntegrationNotAvailable),
                 "entitlement_required" => Ok(Self::EntitlementRequired),
+                "publishing_unavailable" => Ok(Self::PublishingUnavailable),
+                "section_not_available" => Ok(Self::SectionNotAvailable),
                 "tier_required" => Ok(Self::TierRequired),
                 "limit_exceeded" => Ok(Self::LimitExceeded),
                 "rate_limited" => Ok(Self::RateLimited),
@@ -965,15 +1063,35 @@ pub mod components {
                 "stale_version" => Ok(Self::StaleVersion),
                 "module_disabled" => Ok(Self::ModuleDisabled),
                 "handle_taken" => Ok(Self::HandleTaken),
+                "totp_required" => Ok(Self::TotpRequired),
+                "totp_invalid" => Ok(Self::TotpInvalid),
+                "totp_locked" => Ok(Self::TotpLocked),
+                "totp_already_enrolled" => Ok(Self::TotpAlreadyEnrolled),
+                "notice_period_running" => Ok(Self::NoticePeriodRunning),
                 "handle_reserved" => Ok(Self::HandleReserved),
                 "handle_retired" => Ok(Self::HandleRetired),
                 "handle_invalid" => Ok(Self::HandleInvalid),
                 "handle_held" => Ok(Self::HandleHeld),
+                "domain_denied" => Ok(Self::DomainDenied),
+                "domain_taken" => Ok(Self::DomainTaken),
                 "handle_held_by_you" => Ok(Self::HandleHeldByYou),
+                "hold_expired" => Ok(Self::HoldExpired),
+                "hold_renewals_exhausted" => Ok(Self::HoldRenewalsExhausted),
+                "claimant_has_handle" => Ok(Self::ClaimantHasHandle),
+                "release_forbidden" => Ok(Self::ReleaseForbidden),
                 "code_invalid" => Ok(Self::CodeInvalid),
                 "code_expired" => Ok(Self::CodeExpired),
+                "code_already_revealed" => Ok(Self::CodeAlreadyRevealed),
+                "origin_not_allowed" => Ok(Self::OriginNotAllowed),
                 "product_mismatch" => Ok(Self::ProductMismatch),
                 "product_not_supported" => Ok(Self::ProductNotSupported),
+                "product_not_provisionable" => Ok(Self::ProductNotProvisionable),
+                "job_in_progress" => Ok(Self::JobInProgress),
+                "not_job_owner" => Ok(Self::NotJobOwner),
+                "tier_not_available" => Ok(Self::TierNotAvailable),
+                "checkout_email_mismatch" => Ok(Self::CheckoutEmailMismatch),
+                "intent_expired" => Ok(Self::IntentExpired),
+                "intent_consumed" => Ok(Self::IntentConsumed),
                 "key_mismatch" => Ok(Self::KeyMismatch),
                 "signature_invalid" => Ok(Self::SignatureInvalid),
                 "unlinked_org" => Ok(Self::UnlinkedOrg),
@@ -986,6 +1104,15 @@ pub mod components {
                 "receipt_final" => Ok(Self::ReceiptFinal),
                 "billing_active" => Ok(Self::BillingActive),
                 "sso_required" => Ok(Self::SsoRequired),
+                "sso_bound" => Ok(Self::SsoBound),
+                "domain_not_verified" => Ok(Self::DomainNotVerified),
+                "saml_unsupported" => Ok(Self::SamlUnsupported),
+                "sso_already_enabled" => Ok(Self::SsoAlreadyEnabled),
+                "sso_decommissioning" => Ok(Self::SsoDecommissioning),
+                "sso_test_required" => Ok(Self::SsoTestRequired),
+                "sso_not_enabled" => Ok(Self::SsoNotEnabled),
+                "link_conflict" => Ok(Self::LinkConflict),
+                "grant_not_accepted" => Ok(Self::GrantNotAccepted),
                 "reauth_required" => Ok(Self::ReauthRequired),
                 "session_required" => Ok(Self::SessionRequired),
                 "step_up_required" => Ok(Self::StepUpRequired),
@@ -1013,6 +1140,7 @@ pub mod components {
                 "slug_reserved" => Ok(Self::SlugReserved),
                 "checklist_incomplete" => Ok(Self::ChecklistIncomplete),
                 "scope_version_outdated" => Ok(Self::ScopeVersionOutdated),
+                "consent_required" => Ok(Self::ConsentRequired),
                 "method_not_allowed" => Ok(Self::MethodNotAllowed),
                 "payload_too_large" => Ok(Self::PayloadTooLarge),
                 "unsupported_media_type" => Ok(Self::UnsupportedMediaType),
@@ -1028,6 +1156,12 @@ pub mod components {
                 "realtime_busy" => Ok(Self::RealtimeBusy),
                 "too_many_streams" => Ok(Self::TooManyStreams),
                 "keys_unavailable" => Ok(Self::KeysUnavailable),
+                "start_disabled" => Ok(Self::StartDisabled),
+                "turnstile_failed" => Ok(Self::TurnstileFailed),
+                "invalid_request" => Ok(Self::InvalidRequest),
+                "file_rejected" => Ok(Self::FileRejected),
+                "listing_changed" => Ok(Self::ListingChanged),
+                "licence_check_required" => Ok(Self::LicenceCheckRequired),
                 "internal_error" => Ok(Self::InternalError),
                 _ => Err("invalid value".into()),
             }
@@ -1113,6 +1247,12 @@ pub mod components {
         /**The newest position of this feed: re-read the state through REST, then acknowledge this
         cursor and continue from it (`after`).*/
         pub last_id: ::std::string::String,
+        /**Which refusal this is, where one `code` stands for several: a stable token for clients to
+        branch on, named by the operation that sends it (a listing's `illegal_transition`:
+        `listing_in_review`, `listing_not_reviewed`, ...; a licence refusal: `licence_pending`,
+        `licence_not_osi`, `no_public_repository`). Absent where the code says it all.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub reason: ::std::option::Option<::std::string::String>,
         /**Seconds until a retry can succeed (`rate_limited`, `idempotency_in_progress`); mirrors
         `Retry-After`.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -1136,42 +1276,6 @@ pub mod components {
         /**A JSON pointer into the body (`/handle`), `?name` for a query parameter or `#Name` for a
         header.*/
         pub path: ::std::string::String,
-    }
-    /**Organization handle as shown at `ever.co/<handle>`. Lowercase ASCII,
-    letter first, 3-30 characters, single hyphens only, no leading, trailing
-    or double hyphen. Handles belong to organizations only.
-    */
-    #[derive(
-        ::serde::Deserialize, ::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
-    )]
-    #[serde(transparent)]
-    pub struct Handle(pub ::std::string::String);
-    impl ::std::ops::Deref for Handle {
-        type Target = ::std::string::String;
-        fn deref(&self) -> &::std::string::String {
-            &self.0
-        }
-    }
-    impl ::std::convert::From<Handle> for ::std::string::String {
-        fn from(value: Handle) -> Self {
-            value.0
-        }
-    }
-    impl ::std::convert::From<::std::string::String> for Handle {
-        fn from(value: ::std::string::String) -> Self {
-            Self(value)
-        }
-    }
-    impl ::std::fmt::Display for Handle {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            self.0.fmt(f)
-        }
-    }
-    impl ::std::str::FromStr for Handle {
-        type Err = ::std::convert::Infallible;
-        fn from_str(value: &str) -> ::std::result::Result<Self, Self::Err> {
-            Ok(Self(value.to_string()))
-        }
     }
     ///The answer to a heartbeat.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -1319,272 +1423,79 @@ pub mod components {
         ///The Ever ID subject.
         pub subject: ::std::string::String,
     }
-    ///The install fact, not the mechanics; `next_action_url` tells the caller where to continue (deep link, checkout, product admin).
+    ///The organization's installs.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct Install {
-        pub created_at: Timestamp,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub edition_id: ::std::option::Option<::std::string::String>,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub external_ref: ::std::option::Option<::std::string::String>,
-        pub id: Ulid,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub instance_id: ::std::option::Option<::std::string::String>,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub listing: ::std::option::Option<ListingCard>,
-        pub listing_id: Ulid,
-        pub mechanism: InstallMechanism,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub next_action_url: ::std::option::Option<::std::string::String>,
-        pub org_id: Ulid,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub requested_by_person_id: ::std::option::Option<Ulid>,
-        ///Same vocabulary as `p_listings.install.state` and the event `install_state`: `cancelled` = stopped before it was installed (`requested | pending_payment | installing`), `removed` = removed after `installed | delivered`.
-        pub state: InstallState,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub tenant_link_id: ::std::option::Option<::std::string::String>,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub updated_at: ::std::option::Option<Timestamp>,
+    pub struct InstallList {
+        ///Newest first, at most 500.
+        pub items: ::std::vec::Vec<InstallView>,
     }
-    ///`InstallMechanism`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum InstallMechanism {
-        #[serde(rename = "works_blueprint")]
-        WorksBlueprint,
-        #[serde(rename = "provision_product")]
-        ProvisionProduct,
-        #[serde(rename = "instance_plugin")]
-        InstancePlugin,
-        #[serde(rename = "external_link")]
-        ExternalLink,
-        #[serde(rename = "partner_referral")]
-        PartnerReferral,
-    }
-    impl ::std::fmt::Display for InstallMechanism {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::WorksBlueprint => f.write_str("works_blueprint"),
-                Self::ProvisionProduct => f.write_str("provision_product"),
-                Self::InstancePlugin => f.write_str("instance_plugin"),
-                Self::ExternalLink => f.write_str("external_link"),
-                Self::PartnerReferral => f.write_str("partner_referral"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for InstallMechanism {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "works_blueprint" => Ok(Self::WorksBlueprint),
-                "provision_product" => Ok(Self::ProvisionProduct),
-                "instance_plugin" => Ok(Self::InstancePlugin),
-                "external_link" => Ok(Self::ExternalLink),
-                "partner_referral" => Ok(Self::PartnerReferral),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for InstallMechanism {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for InstallMechanism {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///How the instance was installed; set only through the template's environment, never by fingerprinting.
-    #[derive(
-        ::serde::Deserialize, ::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
-    )]
-    #[serde(transparent)]
-    pub struct InstallSource(pub ::std::string::String);
-    impl ::std::ops::Deref for InstallSource {
-        type Target = ::std::string::String;
-        fn deref(&self) -> &::std::string::String {
-            &self.0
-        }
-    }
-    impl ::std::convert::From<InstallSource> for ::std::string::String {
-        fn from(value: InstallSource) -> Self {
-            value.0
-        }
-    }
-    impl ::std::convert::From<::std::string::String> for InstallSource {
-        fn from(value: ::std::string::String) -> Self {
-            Self(value)
-        }
-    }
-    impl ::std::fmt::Display for InstallSource {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            self.0.fmt(f)
-        }
-    }
-    impl ::std::str::FromStr for InstallSource {
-        type Err = ::std::convert::Infallible;
-        fn from_str(value: &str) -> ::std::result::Result<Self, Self::Err> {
-            Ok(Self(value.to_string()))
-        }
-    }
-    ///Same vocabulary as `p_listings.install.state` and the event `install_state`: `cancelled` = stopped before it was installed (`requested | pending_payment | installing`), `removed` = removed after `installed | delivered`.
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum InstallState {
-        #[serde(rename = "requested")]
-        Requested,
-        #[serde(rename = "pending_payment")]
-        PendingPayment,
-        #[serde(rename = "installing")]
-        Installing,
-        #[serde(rename = "installed")]
-        Installed,
-        #[serde(rename = "delivered")]
-        Delivered,
-        #[serde(rename = "failed")]
-        Failed,
-        #[serde(rename = "removed")]
-        Removed,
-        #[serde(rename = "cancelled")]
-        Cancelled,
-    }
-    impl ::std::fmt::Display for InstallState {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Requested => f.write_str("requested"),
-                Self::PendingPayment => f.write_str("pending_payment"),
-                Self::Installing => f.write_str("installing"),
-                Self::Installed => f.write_str("installed"),
-                Self::Delivered => f.write_str("delivered"),
-                Self::Failed => f.write_str("failed"),
-                Self::Removed => f.write_str("removed"),
-                Self::Cancelled => f.write_str("cancelled"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for InstallState {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "requested" => Ok(Self::Requested),
-                "pending_payment" => Ok(Self::PendingPayment),
-                "installing" => Ok(Self::Installing),
-                "installed" => Ok(Self::Installed),
-                "delivered" => Ok(Self::Delivered),
-                "failed" => Ok(Self::Failed),
-                "removed" => Ok(Self::Removed),
-                "cancelled" => Ok(Self::Cancelled),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for InstallState {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for InstallState {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///Reported by the instance that performed an `instance_plugin` install.
+    ///`POST /v1/installs/{install}/status`: what the installation did with a plugin install.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
-    pub struct InstallStatus {
+    pub struct InstallStatusReport {
+        /**Why it failed: `checksum_mismatch`, `incompatible_version`, `installer_disabled`,
+        `permission_denied` or `unknown`, optionally followed by a short note (at most 500
+        characters in all; only the token is kept).*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub detail: ::std::option::Option<::std::string::String>,
+        ///The installation's own reference to the installed plugin (at most 128 characters).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub external_ref: ::std::option::Option<::std::string::String>,
-        pub state: InstallStatusState,
+        ///`installing`, `installed`, `failed` or `removed`.
+        pub state: ::std::string::String,
+        ///The version installed (1 to 64 characters).
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub version: ::std::option::Option<::std::string::String>,
     }
-    ///`InstallStatusState`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum InstallStatusState {
-        #[serde(rename = "installing")]
-        Installing,
-        #[serde(rename = "installed")]
-        Installed,
-        #[serde(rename = "failed")]
-        Failed,
-        #[serde(rename = "removed")]
-        Removed,
+    ///The answer to an installation: its own install's state, nothing of the organization.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct InstallStatusView {
+        ///The install.
+        pub id: ::std::string::String,
+        ///Where it stands.
+        pub state: ::std::string::String,
     }
-    impl ::std::fmt::Display for InstallStatusState {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Installing => f.write_str("installing"),
-                Self::Installed => f.write_str("installed"),
-                Self::Failed => f.write_str("failed"),
-                Self::Removed => f.write_str("removed"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for InstallStatusState {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "installing" => Ok(Self::Installing),
-                "installed" => Ok(Self::Installed),
-                "failed" => Ok(Self::Failed),
-                "removed" => Ok(Self::Removed),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for InstallStatusState {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for InstallStatusState {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
+    ///An install as the organization sees it.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct InstallView {
+        ///When it was asked for.
+        pub created_at: ::std::string::String,
+        ///When it was handed over.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub delivered_at: ::std::option::Option<::std::string::String>,
+        /**Why a failed install failed: `checksum_mismatch`, `incompatible_version`,
+        `installer_disabled`, `permission_denied` or `unknown`.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub detail_code: ::std::option::Option<::std::string::String>,
+        ///The edition, when one was chosen.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub edition_key: ::std::option::Option<::std::string::String>,
+        ///That edition's name.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub edition_name: ::std::option::Option<::std::string::String>,
+        ///The install.
+        pub id: ::std::string::String,
+        ///The version the target installed, when it said.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub installed_version: ::std::option::Option<::std::string::String>,
+        ///The installation it goes to (`instance_plugin`).
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub instance_id: ::std::option::Option<::std::string::String>,
+        ///The listing.
+        pub listing_id: ::std::string::String,
+        ///The listing's slug (with the type, its page: `/<type>s/<slug>` on the catalogue).
+        pub listing_slug: ::std::string::String,
+        ///The listing's title as published (its working title while it has none).
+        pub listing_title: ::std::string::String,
+        ///The listing's type (`app`, ...).
+        pub listing_type: ::std::string::String,
+        ///`external_link`, ... (chosen from the listing).
+        pub mechanism: ::std::string::String,
+        ///Where the person goes next (the vendor's site for an external link).
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub next_action_url: ::std::option::Option<::std::string::String>,
+        ///Where it stands.
+        pub state: ::std::string::String,
     }
     /**A connected instance as an organization sees it. Instances are outbound-only: no address is
     ever derived, and none is shown here.*/
@@ -1706,6 +1617,24 @@ pub mod components {
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub rotated_at: ::std::option::Option<::std::string::String>,
     }
+    ///The grant as the installation reads it: the invitee only once the person accepted.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct InstanceProviderGrant {
+        ///The invitee's e-mail (read now, never stored).
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub email: ::std::option::Option<::std::string::String>,
+        ///When it ends.
+        pub expires_at: ::std::string::String,
+        ///The grant.
+        pub grant_id: ::std::string::String,
+        ///The invitee's name (read now, never stored).
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub name: ::std::option::Option<::std::string::String>,
+        ///The product role.
+        pub role: ::std::string::String,
+        ///`person_accepted`, `accepted`, `declined`, `revoked` or `expired`.
+        pub status: ::std::string::String,
+    }
     ///What an instance sees about itself.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct InstanceSelf {
@@ -1799,178 +1728,40 @@ pub mod components {
         `pending_operator` (waiting for the installation operator's local accept) or `coming_soon`.*/
         pub state: ::std::string::String,
     }
-    ///Callback from the product after a consented hand-off completed its part of the provisioning intent. Idempotent by `jti`.
+    ///A product's answer to a provision intent.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct IntentComplete {
-        pub instance_id: Ulid,
+        ///The installation answering (the token's own).
+        pub instance_id: ::std::string::String,
+        ///The product's organization.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub product_org_id: ::std::option::Option<::std::string::String>,
+        ///The product's tenant (`none` with `refused`).
         pub product_tenant_id: ::std::string::String,
+        ///The product user that owns the tenant (opaque).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub product_user_ref: ::std::option::Option<::std::string::String>,
+        /**Why it refused: a machine token (`^[a-z0-9_]{1,64}$`, `user_declined`); anything else is
+        not kept (a step's error holds no free text).*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub refusal_reason: ::std::option::Option<::std::string::String>,
-        pub result: IntentCompleteResult,
+        ///`created`, `already_linked` or `refused`.
+        pub result: ::std::string::String,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub urls: ::std::option::Option<IntentCompleteUrls>,
+        pub urls: ::std::option::Option<CompletionUrls>,
     }
-    ///`IntentCompleteResponse`
+    ///The callback's answer.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct IntentCompleteResponse {
+        ///The job.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub job_id: ::std::option::Option<::std::string::String>,
-        pub status: IntentCompleteResponseStatus,
+        ///`completed` or `already_completed`.
+        pub status: ::std::string::String,
+        ///The tenant link written (the first, when Ever Teams came too).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub tenant_link_id: ::std::option::Option<::std::string::String>,
-    }
-    ///`IntentCompleteResponseStatus`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum IntentCompleteResponseStatus {
-        #[serde(rename = "completed")]
-        Completed,
-        #[serde(rename = "already_completed")]
-        AlreadyCompleted,
-    }
-    impl ::std::fmt::Display for IntentCompleteResponseStatus {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Completed => f.write_str("completed"),
-                Self::AlreadyCompleted => f.write_str("already_completed"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for IntentCompleteResponseStatus {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "completed" => Ok(Self::Completed),
-                "already_completed" => Ok(Self::AlreadyCompleted),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for IntentCompleteResponseStatus {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for IntentCompleteResponseStatus {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`IntentCompleteResult`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum IntentCompleteResult {
-        #[serde(rename = "created")]
-        Created,
-        #[serde(rename = "already_linked")]
-        AlreadyLinked,
-        #[serde(rename = "refused")]
-        Refused,
-    }
-    impl ::std::fmt::Display for IntentCompleteResult {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Created => f.write_str("created"),
-                Self::AlreadyLinked => f.write_str("already_linked"),
-                Self::Refused => f.write_str("refused"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for IntentCompleteResult {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "created" => Ok(Self::Created),
-                "already_linked" => Ok(Self::AlreadyLinked),
-                "refused" => Ok(Self::Refused),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for IntentCompleteResult {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for IntentCompleteResult {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`IntentCompleteUrls`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
-    pub struct IntentCompleteUrls {
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub api: ::std::option::Option<::std::string::String>,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub app: ::std::option::Option<::std::string::String>,
-    }
-    ///Ed25519 public key in JWK form.
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct Jwk {
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub alg: ::std::option::Option<::std::string::String>,
-        pub crv: ::std::string::String,
-        ///Key id. For instance keys `kid = base64url(sha256(pub)[0:8])`.
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub kid: ::std::option::Option<::std::string::String>,
-        pub kty: ::std::string::String,
-        #[serde(rename = "use", skip_serializing_if = "::std::option::Option::is_none")]
-        pub use_: ::std::option::Option<::std::string::String>,
-        ///base64url-encoded 32-byte public key.
-        pub x: ::std::string::String,
-    }
-    /**`GET /.well-known/ever-keys.json`. A JWKS of Ed25519 keys wrapped in a
-    manifest signed by the long-lived root key that every SDK release pins.
-    Verifiers trust an `entitlement`, `assertion` or `intent` key only through
-    a valid manifest. Keys rotate every 90 days with a 30-day overlap.
-    */
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    #[serde(deny_unknown_fields)]
-    pub struct KeyManifest {
-        pub keys: ::std::vec::Vec<ManifestKey>,
-        /**Compact JWS signed by a pinned root key. Header
-        `{"alg":"EdDSA","kid":"<root kid>","typ":"ever-key-manifest+jwt"}`;
-        payload `{"iss":"https://api.ever.co","iat":<unix s>,"exp":<iat + 30 d>,
-        "keys_sha256":"<hex sha256 of the RFC 8785 canonical keys array>",
-        "root_kid":"<root kid>"}` (see the entitlement document format).
-        Validity is the payload's `iat`/`exp`; there are no separate
-        timestamps in the response.
-        */
-        pub manifest: ::std::string::String,
     }
     ///The body of `GET /.well-known/ever-keys.json`.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -1995,7 +1786,7 @@ pub mod components {
         ///The proof signed with the new key (the installation holds the key it installs).
         pub new_key_proof: ::std::string::String,
         ///The new Ed25519 public JWK (no installation may hold it yet, or have held it).
-        pub public_jwk: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+        pub public_jwk: ConnectPublicJwk,
     }
     ///A rotated key.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -2022,6 +1813,34 @@ pub mod components {
         ///Their version.
         pub terms_version: ::std::string::String,
     }
+    /**One member of the organization, named as the installation's feed names them: the Ever ID the
+    product sees at sign-in, the product's own user when a person link names one, and the role.
+    Never a person id or an e-mail.*/
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct LinkMembership {
+        ///The Ever ID issuer.
+        pub identity_issuer: ::std::string::String,
+        ///The Ever ID subject.
+        pub identity_subject: ::std::string::String,
+        /**The product's own user, when a person link of this installation names one (omitted
+        otherwise).*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub product_user_ref: ::std::option::Option<::std::string::String>,
+        ///The Ever role.
+        pub role: OrgRole,
+    }
+    ///One page of the members of the organization a tenant link points at.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct LinkMembershipPage {
+        /**The members on this page (a page may hold fewer than `limit`: keep reading while
+        `next_cursor` is set).*/
+        pub items: ::std::vec::Vec<LinkMembership>,
+        ///The cursor of the next page, `null` on the last one.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub next_cursor: ::std::option::Option<::std::string::String>,
+        ///The link.
+        pub tenant_link_id: ::std::string::String,
+    }
     ///A tenant link as the instance sees it (never who linked it).
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct LinkedTenant {
@@ -2036,6 +1855,10 @@ pub mod components {
         pub link_method: ::std::string::String,
         ///When it was made.
         pub linked_at: ::std::string::String,
+        /**That organization's handle (`ever.co/<handle>`) as it stands now; `null` for an
+        organization that holds none.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub org_handle: ::std::option::Option<::std::string::String>,
         ///The organization it links to.
         pub org_id: ::std::string::String,
         ///The product.
@@ -2048,31 +1871,15 @@ pub mod components {
         ///`active`, `suspended`, `orphaned` or `unlinked`.
         pub state: ::std::string::String,
     }
-    ///Public card projection produced by the type plugin.
+    ///One organization that matched.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct ListingCard {
-        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
-        pub categories: ::std::vec::Vec<::std::string::String>,
-        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
-        pub compat: ::std::vec::Vec<Compat>,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub from_price: ::std::option::Option<Money>,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub icon_url: ::std::option::Option<::std::string::String>,
-        pub id: Ulid,
-        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
-        pub pricing_models: ::std::vec::Vec<PricingModel>,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub published_at: ::std::option::Option<::std::string::String>,
-        ///Passed review (shown as a "Verified" badge).
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub reviewed: ::std::option::Option<bool>,
-        pub slug: ::std::string::String,
-        pub summary: ::std::string::String,
-        pub title: ::std::string::String,
-        #[serde(rename = "type")]
-        pub type_: ::std::string::String,
-        pub vendor: Vendor,
+    pub struct LookupMatch {
+        ///What the organization advertises that its plan grants now.
+        pub features: ::std::vec::Vec<::std::string::String>,
+        ///The organization's handle: the only human-readable field an answer holds.
+        pub handle: ::std::string::String,
+        ///The hash asked about.
+        pub hash: ::std::string::String,
     }
     ///One input that cannot be checked (never hashed, never sent).
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -2087,25 +1894,22 @@ pub mod components {
         ///`empty`, `no_country`, `no_at_sign` or `bad_domain`.
         pub reason: ::std::string::String,
     }
-    ///`hash = hex_lower(sha256(salt_bytes || ":" || kind || ":" || utf8(normalized)))`. Up to 100 hashes per query.
+    ///The request.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct LookupRequest {
+        ///1 to 100 unique hashes, 64 lowercase hex characters each.
         pub hashes: ::std::vec::Vec<::std::string::String>,
+        ///The salt version the hashes were made with.
         pub salt_version: i64,
     }
-    ///Unknown hashes are absent (no negative list). `features` is the intersection of what the organization advertises and what it is entitled to.
+    ///The answer. Unknown hashes are absent: there is no negative list.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct LookupResponse {
-        pub matches: ::std::vec::Vec<LookupResponseMatchesItem>,
+        ///The matches.
+        pub matches: ::std::vec::Vec<LookupMatch>,
+        ///The salt version asked about.
         pub salt_version: i64,
-    }
-    ///`LookupResponseMatchesItem`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct LookupResponseMatchesItem {
-        pub features: ::std::vec::Vec<DiscoverableFeature>,
-        pub handle: Handle,
-        pub hash: ::std::string::String,
     }
     ///The published vectors.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -2140,20 +1944,50 @@ pub mod components {
         ///The salt version the hash was computed with (the test salt, `0`).
         pub salt_version: i64,
     }
-    ///What the instance reports for one operation. Status and size only; never file names, paths, URLs, log lines or backup content.
+    /**What the instance reports for one operation. Status and size only; never file names, paths,
+    URLs, log lines or backup content.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct ManagedOperationResult {
         ///Opaque reference of the backup in the customer's own storage.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub artefact_ref: ::std::option::Option<::std::string::String>,
+        ///The size of a backup or a health report, in bytes.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub size_bytes: ::std::option::Option<i64>,
-        pub status: ManagedOperationResultStatus,
+        ///Where the operation stands.
+        pub status: ManagedResultStatus,
+        ///The product version after an update.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub version: ::std::option::Option<SemVer>,
+        pub version: ::std::option::Option<::std::string::String>,
     }
-    ///`ManagedOperationResultStatus`
+    ///`POST …/managed-operations/{operation}/result`'s answer: recorded.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(transparent)]
+    pub struct ManagedResultRecorded(
+        pub ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    );
+    impl ::std::ops::Deref for ManagedResultRecorded {
+        type Target = ::serde_json::Map<::std::string::String, ::serde_json::Value>;
+        fn deref(&self) -> &::serde_json::Map<::std::string::String, ::serde_json::Value> {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<ManagedResultRecorded>
+        for ::serde_json::Map<::std::string::String, ::serde_json::Value>
+    {
+        fn from(value: ManagedResultRecorded) -> Self {
+            value.0
+        }
+    }
+    impl ::std::convert::From<::serde_json::Map<::std::string::String, ::serde_json::Value>>
+        for ManagedResultRecorded
+    {
+        fn from(value: ::serde_json::Map<::std::string::String, ::serde_json::Value>) -> Self {
+            Self(value)
+        }
+    }
+    ///What an installation reports about an operation.
     #[derive(
         ::serde::Deserialize,
         ::serde::Serialize,
@@ -2166,7 +2000,7 @@ pub mod components {
         PartialEq,
         PartialOrd,
     )]
-    pub enum ManagedOperationResultStatus {
+    pub enum ManagedResultStatus {
         #[serde(rename = "accepted")]
         Accepted,
         #[serde(rename = "running")]
@@ -2176,7 +2010,7 @@ pub mod components {
         #[serde(rename = "failed")]
         Failed,
     }
-    impl ::std::fmt::Display for ManagedOperationResultStatus {
+    impl ::std::fmt::Display for ManagedResultStatus {
         fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
             match *self {
                 Self::Accepted => f.write_str("accepted"),
@@ -2186,7 +2020,7 @@ pub mod components {
             }
         }
     }
-    impl ::std::str::FromStr for ManagedOperationResultStatus {
+    impl ::std::str::FromStr for ManagedResultStatus {
         type Err = self::error::ConversionError;
         fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
             match value {
@@ -2198,39 +2032,19 @@ pub mod components {
             }
         }
     }
-    impl ::std::convert::TryFrom<&str> for ManagedOperationResultStatus {
+    impl ::std::convert::TryFrom<&str> for ManagedResultStatus {
         type Error = self::error::ConversionError;
         fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
             value.parse()
         }
     }
-    impl ::std::convert::TryFrom<::std::string::String> for ManagedOperationResultStatus {
+    impl ::std::convert::TryFrom<::std::string::String> for ManagedResultStatus {
         type Error = self::error::ConversionError;
         fn try_from(
             value: ::std::string::String,
         ) -> ::std::result::Result<Self, self::error::ConversionError> {
             value.parse()
         }
-    }
-    ///`ManifestKey`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct ManifestKey {
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub alg: ::std::option::Option<::std::string::String>,
-        pub crv: ::std::string::String,
-        pub ever_purpose: ManifestKeyEverPurpose,
-        ///Key id. For instance keys `kid = base64url(sha256(pub)[0:8])`.
-        pub kid: ::std::string::String,
-        pub kty: ::std::string::String,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub not_after: ::std::option::Option<::std::string::String>,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub not_before: ::std::option::Option<Timestamp>,
-        pub state: ManifestKeyState,
-        #[serde(rename = "use", skip_serializing_if = "::std::option::Option::is_none")]
-        pub use_: ::std::option::Option<::std::string::String>,
-        ///base64url-encoded 32-byte public key.
-        pub x: ::std::string::String,
     }
     ///One key of the published key set.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -2258,112 +2072,6 @@ pub mod components {
         ///The public key (base64url).
         pub x: ::std::string::String,
     }
-    ///`ManifestKeyEverPurpose`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum ManifestKeyEverPurpose {
-        #[serde(rename = "assertion")]
-        Assertion,
-        #[serde(rename = "intent")]
-        Intent,
-        #[serde(rename = "entitlement")]
-        Entitlement,
-    }
-    impl ::std::fmt::Display for ManifestKeyEverPurpose {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Assertion => f.write_str("assertion"),
-                Self::Intent => f.write_str("intent"),
-                Self::Entitlement => f.write_str("entitlement"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for ManifestKeyEverPurpose {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "assertion" => Ok(Self::Assertion),
-                "intent" => Ok(Self::Intent),
-                "entitlement" => Ok(Self::Entitlement),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for ManifestKeyEverPurpose {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for ManifestKeyEverPurpose {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`ManifestKeyState`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum ManifestKeyState {
-        #[serde(rename = "active")]
-        Active,
-        #[serde(rename = "previous")]
-        Previous,
-    }
-    impl ::std::fmt::Display for ManifestKeyState {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Active => f.write_str("active"),
-                Self::Previous => f.write_str("previous"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for ManifestKeyState {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "active" => Ok(Self::Active),
-                "previous" => Ok(Self::Previous),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for ManifestKeyState {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for ManifestKeyState {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
     ///One active tenant link of an organization.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct MembershipLink {
@@ -2379,574 +2087,140 @@ pub mod components {
         ///The link.
         pub tenant_link_id: ::std::string::String,
     }
-    ///The meter key set of the `ever.entitlement.v1` document. Credit balances are not meters; they are read from the ledger (`GET /v1/orgs/{org}/credits`).
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum MeterKey {
-        #[serde(rename = "instances.connected")]
-        InstancesConnected,
-        #[serde(rename = "listings.published")]
-        ListingsPublished,
-        #[serde(rename = "members")]
-        Members,
-        #[serde(rename = "apps.registered")]
-        AppsRegistered,
-        #[serde(rename = "webhooks.endpoints")]
-        WebhooksEndpoints,
-        #[serde(rename = "api.requests")]
-        ApiRequests,
-        #[serde(rename = "lookup.queries")]
-        LookupQueries,
-        #[serde(rename = "lookup.hashes")]
-        LookupHashes,
-        #[serde(rename = "employees.reported")]
-        EmployeesReported,
-        #[serde(rename = "stats.reports")]
-        StatsReports,
-    }
-    impl ::std::fmt::Display for MeterKey {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::InstancesConnected => f.write_str("instances.connected"),
-                Self::ListingsPublished => f.write_str("listings.published"),
-                Self::Members => f.write_str("members"),
-                Self::AppsRegistered => f.write_str("apps.registered"),
-                Self::WebhooksEndpoints => f.write_str("webhooks.endpoints"),
-                Self::ApiRequests => f.write_str("api.requests"),
-                Self::LookupQueries => f.write_str("lookup.queries"),
-                Self::LookupHashes => f.write_str("lookup.hashes"),
-                Self::EmployeesReported => f.write_str("employees.reported"),
-                Self::StatsReports => f.write_str("stats.reports"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for MeterKey {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "instances.connected" => Ok(Self::InstancesConnected),
-                "listings.published" => Ok(Self::ListingsPublished),
-                "members" => Ok(Self::Members),
-                "apps.registered" => Ok(Self::AppsRegistered),
-                "webhooks.endpoints" => Ok(Self::WebhooksEndpoints),
-                "api.requests" => Ok(Self::ApiRequests),
-                "lookup.queries" => Ok(Self::LookupQueries),
-                "lookup.hashes" => Ok(Self::LookupHashes),
-                "employees.reported" => Ok(Self::EmployeesReported),
-                "stats.reports" => Ok(Self::StatsReports),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for MeterKey {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for MeterKey {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`MirrorAppData`
+    /**An app's fields. Repository addresses (`source_repos`) and repository names inside `lineage`
+    are accepted and never stored.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct MirrorAppData {
-        pub base_kind: MirrorAppDataBaseKind,
+        ///`none`, `ever` or `oss`.
+        pub base_kind: ::std::string::String,
+        ///What it is based on (`ever:gauzy`, `oss:calcom/cal.diy`).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub base_ref: ::std::option::Option<::std::string::String>,
-        pub kind: MirrorAppDataKind,
-        #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
-        pub lineage: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+        ///`app` or `work`.
+        pub kind: ::std::string::String,
+        /**How it started: only `blueprint.id`, `blueprint.version`, `relation`, `provisioned_by`,
+        `app_spec_source` and `install_id` are stored.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub lineage:
+            ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+        ///The display name, at most 200 characters.
         pub name: ::std::string::String,
+        ///The product organization the app belongs to, when the product has them.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub product_org_id: ::std::option::Option<::std::string::String>,
+        ///The product tenant the app belongs to.
         pub product_tenant_id: ::std::string::String,
+        ///The product's slug, at most 128 characters.
         pub slug: ::std::string::String,
-        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
-        pub source_repos: ::std::vec::Vec<MirrorAppDataSourceReposItem>,
-        pub status: MirrorAppDataStatus,
+        ///Accepted, never stored.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub source_repos: ::std::option::Option<
+            ::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+        >,
+        /**`draft`, `registered`, `building`, `live`, `paused`, `archived` or `deleted`, or the
+        product's own `active` (read as `live`).*/
+        pub status: ::std::string::String,
+        /**A Work's kind: `website`, `blog`, `directory`, `knowledge_base`, `awesome`, `company`,
+        `store`, `campaign`, `default`, `repository`, `project` or `landing_page` (words are only
+        ever added; another word answers `schema_violation`).*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub work_kind: ::std::option::Option<::std::string::String>,
     }
-    ///`MirrorAppDataBaseKind`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum MirrorAppDataBaseKind {
-        #[serde(rename = "none")]
-        None,
-        #[serde(rename = "ever")]
-        Ever,
-        #[serde(rename = "oss")]
-        Oss,
-    }
-    impl ::std::fmt::Display for MirrorAppDataBaseKind {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::None => f.write_str("none"),
-                Self::Ever => f.write_str("ever"),
-                Self::Oss => f.write_str("oss"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for MirrorAppDataBaseKind {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "none" => Ok(Self::None),
-                "ever" => Ok(Self::Ever),
-                "oss" => Ok(Self::Oss),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for MirrorAppDataBaseKind {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for MirrorAppDataBaseKind {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`MirrorAppDataKind`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum MirrorAppDataKind {
-        #[serde(rename = "app")]
-        App,
-        #[serde(rename = "work")]
-        Work,
-    }
-    impl ::std::fmt::Display for MirrorAppDataKind {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::App => f.write_str("app"),
-                Self::Work => f.write_str("work"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for MirrorAppDataKind {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "app" => Ok(Self::App),
-                "work" => Ok(Self::Work),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for MirrorAppDataKind {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for MirrorAppDataKind {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`MirrorAppDataSourceReposItem`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
-    pub struct MirrorAppDataSourceReposItem {
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub role: ::std::option::Option<::std::string::String>,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub url: ::std::option::Option<::std::string::String>,
-    }
-    ///`MirrorAppDataStatus`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum MirrorAppDataStatus {
-        #[serde(rename = "draft")]
-        Draft,
-        #[serde(rename = "registered")]
-        Registered,
-        #[serde(rename = "building")]
-        Building,
-        #[serde(rename = "live")]
-        Live,
-        #[serde(rename = "paused")]
-        Paused,
-        #[serde(rename = "archived")]
-        Archived,
-        #[serde(rename = "deleted")]
-        Deleted,
-    }
-    impl ::std::fmt::Display for MirrorAppDataStatus {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Draft => f.write_str("draft"),
-                Self::Registered => f.write_str("registered"),
-                Self::Building => f.write_str("building"),
-                Self::Live => f.write_str("live"),
-                Self::Paused => f.write_str("paused"),
-                Self::Archived => f.write_str("archived"),
-                Self::Deleted => f.write_str("deleted"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for MirrorAppDataStatus {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "draft" => Ok(Self::Draft),
-                "registered" => Ok(Self::Registered),
-                "building" => Ok(Self::Building),
-                "live" => Ok(Self::Live),
-                "paused" => Ok(Self::Paused),
-                "archived" => Ok(Self::Archived),
-                "deleted" => Ok(Self::Deleted),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for MirrorAppDataStatus {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for MirrorAppDataStatus {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///Identifier-and-status mirror pushed by the source product's Ever Connect outbox. <= 500 ops, <= 4 MiB. Per-item idempotency by `(external_id, external_version)`.
+    /**An identifier-and-status batch pushed by the source product's outbox: up to 500 operations and
+    4 MiB. Each operation is idempotent by its `(external_id, external_version)`.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct MirrorBatch {
+        ///The operations, applied in this order, each on its own.
         pub ops: ::std::vec::Vec<MirrorOp>,
     }
-    ///`MirrorDeploymentData`
+    /**A deployment's fields (an open vocabulary: `target`, `provider` and `shape` are
+    stored as reported).*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct MirrorDeploymentData {
-        pub environment: MirrorDeploymentDataEnvironment,
-        pub managed_by: MirrorDeploymentDataManagedBy,
+        ///`production` or `preview`.
+        pub environment: ::std::string::String,
+        ///`ever`, `customer` or `third_party`.
+        pub managed_by: ::std::string::String,
+        ///The provider.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub provider: ::std::option::Option<::std::string::String>,
+        ///The deploy shape.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub shape: ::std::option::Option<::std::string::String>,
-        pub status: MirrorDeploymentDataStatus,
+        /**`pending`, `ready`, `error`, `canceled`, `timeout` or `retired`, or the product's own state
+        (`READY`, `INITIALIZING`, ...).*/
+        pub status: ::std::string::String,
+        ///Where it runs.
         pub target: ::std::string::String,
+        /**Its public address, when it has one: `http` or `https`, without credentials, a query or a
+        fragment.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub url: ::std::option::Option<::std::string::String>,
     }
-    ///`MirrorDeploymentDataEnvironment`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum MirrorDeploymentDataEnvironment {
-        #[serde(rename = "production")]
-        Production,
-        #[serde(rename = "preview")]
-        Preview,
-    }
-    impl ::std::fmt::Display for MirrorDeploymentDataEnvironment {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Production => f.write_str("production"),
-                Self::Preview => f.write_str("preview"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for MirrorDeploymentDataEnvironment {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "production" => Ok(Self::Production),
-                "preview" => Ok(Self::Preview),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for MirrorDeploymentDataEnvironment {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for MirrorDeploymentDataEnvironment {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`MirrorDeploymentDataManagedBy`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum MirrorDeploymentDataManagedBy {
-        #[serde(rename = "ever")]
-        Ever,
-        #[serde(rename = "customer")]
-        Customer,
-        #[serde(rename = "third_party")]
-        ThirdParty,
-    }
-    impl ::std::fmt::Display for MirrorDeploymentDataManagedBy {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Ever => f.write_str("ever"),
-                Self::Customer => f.write_str("customer"),
-                Self::ThirdParty => f.write_str("third_party"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for MirrorDeploymentDataManagedBy {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "ever" => Ok(Self::Ever),
-                "customer" => Ok(Self::Customer),
-                "third_party" => Ok(Self::ThirdParty),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for MirrorDeploymentDataManagedBy {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for MirrorDeploymentDataManagedBy {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`MirrorDeploymentDataStatus`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum MirrorDeploymentDataStatus {
-        #[serde(rename = "pending")]
-        Pending,
-        #[serde(rename = "ready")]
-        Ready,
-        #[serde(rename = "error")]
-        Error,
-        #[serde(rename = "canceled")]
-        Canceled,
-        #[serde(rename = "timeout")]
-        Timeout,
-        #[serde(rename = "retired")]
-        Retired,
-    }
-    impl ::std::fmt::Display for MirrorDeploymentDataStatus {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Pending => f.write_str("pending"),
-                Self::Ready => f.write_str("ready"),
-                Self::Error => f.write_str("error"),
-                Self::Canceled => f.write_str("canceled"),
-                Self::Timeout => f.write_str("timeout"),
-                Self::Retired => f.write_str("retired"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for MirrorDeploymentDataStatus {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "pending" => Ok(Self::Pending),
-                "ready" => Ok(Self::Ready),
-                "error" => Ok(Self::Error),
-                "canceled" => Ok(Self::Canceled),
-                "timeout" => Ok(Self::Timeout),
-                "retired" => Ok(Self::Retired),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for MirrorDeploymentDataStatus {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for MirrorDeploymentDataStatus {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`MirrorInventoryPage`
+    ///A row the platform holds for this installation.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct MirrorInventoryPage {
-        pub items: ::std::vec::Vec<MirrorInventoryPageItemsItem>,
-        ///Opaque cursor to pass as `?cursor=` for the next page.
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub next_cursor: ::std::option::Option<::std::string::String>,
-    }
-    ///`MirrorInventoryPageItemsItem`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct MirrorInventoryPageItemsItem {
+    pub struct MirrorInventoryItem {
+        ///The product's id.
         pub external_id: ::std::string::String,
+        ///The version the platform holds.
         pub external_version: i64,
-        pub kind: MirrorInventoryPageItemsItemKind,
+        ///`app` or `deployment`.
+        pub kind: MirrorSubject,
+        ///The tenant link it arrived under.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub org_link_id: ::std::option::Option<::std::string::String>,
     }
-    ///`MirrorInventoryPageItemsItemKind`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum MirrorInventoryPageItemsItemKind {
-        #[serde(rename = "app")]
-        App,
-        #[serde(rename = "deployment")]
-        Deployment,
+    /**A page of what the platform holds for this installation. Rows the platform archived (their
+    integration or link ended, or the product stopped reporting them) and rows the product deleted
+    are not held: a product still holding one sends it again, which restores it.*/
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct MirrorInventoryPage {
+        ///The rows, in id order.
+        pub items: ::std::vec::Vec<MirrorInventoryItem>,
+        ///The next page's cursor, when there is one.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub next_cursor: ::std::option::Option<::std::string::String>,
     }
-    impl ::std::fmt::Display for MirrorInventoryPageItemsItemKind {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::App => f.write_str("app"),
-                Self::Deployment => f.write_str("deployment"),
-            }
-        }
+    ///One operation's result.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct MirrorItemResult {
+        ///The app, when the platform holds it (a deployment's result names its app).
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub app_id: ::std::option::Option<::std::string::String>,
+        /**Why it was refused: `unlinked_org`, `integration_disabled`, `unknown_app`, `org_mismatch`
+        or `schema_violation`.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub code: ::std::option::Option<::std::string::String>,
+        ///The operation's `external_id`.
+        pub external_id: ::std::string::String,
+        ///`applied`, `ignored_stale` or `rejected`.
+        pub outcome: MirrorOutcome,
     }
-    impl ::std::str::FromStr for MirrorInventoryPageItemsItemKind {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "app" => Ok(Self::App),
-                "deployment" => Ok(Self::Deployment),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for MirrorInventoryPageItemsItemKind {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for MirrorInventoryPageItemsItemKind {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`MirrorOp`
+    ///One operation.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct MirrorOp {
-        ///Required for `kind: deployment`.
+        ///The app's external id: required for `kind: deployment`.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub app_external_id: ::std::option::Option<::std::string::String>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub data: ::std::option::Option<MirrorOpData>,
+        pub data: ::std::option::Option<MirrorOpDataValue>,
+        /**The product's id of the app or deployment: letters, digits and `._:-`, at most 64
+        characters (what the events carry).*/
         pub external_id: ::std::string::String,
-        ///Monotonic per external id; a lower or equal version is `ignored_stale`.
+        ///Monotonic per external id; a lower or equal version answers `ignored_stale`.
         pub external_version: i64,
-        pub kind: MirrorOpKind,
-        pub occurred_at: Timestamp,
-        pub op: MirrorOpOp,
+        ///`app` or `deployment`.
+        pub kind: MirrorSubject,
+        ///When the change happened in the product.
+        pub occurred_at: ::std::string::String,
+        ///`upsert` or `delete`.
+        pub op: MirrorOpKind,
     }
-    ///`MirrorOpData`
+    ///An upsert's fields, by the operation's `kind`.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(untagged)]
     pub enum MirrorOpData {
@@ -2963,7 +2237,27 @@ pub mod components {
             Self::DeploymentData(value)
         }
     }
-    ///`MirrorOpKind`
+    ///`MirrorOpDataValue`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(transparent)]
+    pub struct MirrorOpDataValue(pub ::std::option::Option<MirrorOpData>);
+    impl ::std::ops::Deref for MirrorOpDataValue {
+        type Target = ::std::option::Option<MirrorOpData>;
+        fn deref(&self) -> &::std::option::Option<MirrorOpData> {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<MirrorOpDataValue> for ::std::option::Option<MirrorOpData> {
+        fn from(value: MirrorOpDataValue) -> Self {
+            value.0
+        }
+    }
+    impl ::std::convert::From<::std::option::Option<MirrorOpData>> for MirrorOpDataValue {
+        fn from(value: ::std::option::Option<MirrorOpData>) -> Self {
+            Self(value)
+        }
+    }
+    ///What an operation does.
     #[derive(
         ::serde::Deserialize,
         ::serde::Serialize,
@@ -2977,16 +2271,16 @@ pub mod components {
         PartialOrd,
     )]
     pub enum MirrorOpKind {
-        #[serde(rename = "app")]
-        App,
-        #[serde(rename = "deployment")]
-        Deployment,
+        #[serde(rename = "upsert")]
+        Upsert,
+        #[serde(rename = "delete")]
+        Delete,
     }
     impl ::std::fmt::Display for MirrorOpKind {
         fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
             match *self {
-                Self::App => f.write_str("app"),
-                Self::Deployment => f.write_str("deployment"),
+                Self::Upsert => f.write_str("upsert"),
+                Self::Delete => f.write_str("delete"),
             }
         }
     }
@@ -2994,8 +2288,8 @@ pub mod components {
         type Err = self::error::ConversionError;
         fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
             match value {
-                "app" => Ok(Self::App),
-                "deployment" => Ok(Self::Deployment),
+                "upsert" => Ok(Self::Upsert),
+                "delete" => Ok(Self::Delete),
                 _ => Err("invalid value".into()),
             }
         }
@@ -3014,7 +2308,7 @@ pub mod components {
             value.parse()
         }
     }
-    ///`MirrorOpOp`
+    ///What became of an operation.
     #[derive(
         ::serde::Deserialize,
         ::serde::Serialize,
@@ -3027,124 +2321,7 @@ pub mod components {
         PartialEq,
         PartialOrd,
     )]
-    pub enum MirrorOpOp {
-        #[serde(rename = "upsert")]
-        Upsert,
-        #[serde(rename = "delete")]
-        Delete,
-    }
-    impl ::std::fmt::Display for MirrorOpOp {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Upsert => f.write_str("upsert"),
-                Self::Delete => f.write_str("delete"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for MirrorOpOp {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "upsert" => Ok(Self::Upsert),
-                "delete" => Ok(Self::Delete),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for MirrorOpOp {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for MirrorOpOp {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`MirrorResult`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct MirrorResult {
-        pub results: ::std::vec::Vec<MirrorResultResultsItem>,
-    }
-    ///`MirrorResultResultsItem`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct MirrorResultResultsItem {
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub app_id: ::std::option::Option<::std::string::String>,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub code: ::std::option::Option<MirrorResultResultsItemCode>,
-        pub external_id: ::std::string::String,
-        pub outcome: MirrorResultResultsItemOutcome,
-    }
-    ///`MirrorResultResultsItemCode`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum MirrorResultResultsItemCode {
-        #[serde(rename = "unlinked_org")]
-        UnlinkedOrg,
-        #[serde(rename = "schema_violation")]
-        SchemaViolation,
-    }
-    impl ::std::fmt::Display for MirrorResultResultsItemCode {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::UnlinkedOrg => f.write_str("unlinked_org"),
-                Self::SchemaViolation => f.write_str("schema_violation"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for MirrorResultResultsItemCode {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "unlinked_org" => Ok(Self::UnlinkedOrg),
-                "schema_violation" => Ok(Self::SchemaViolation),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for MirrorResultResultsItemCode {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for MirrorResultResultsItemCode {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`MirrorResultResultsItemOutcome`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum MirrorResultResultsItemOutcome {
+    pub enum MirrorOutcome {
         #[serde(rename = "applied")]
         Applied,
         #[serde(rename = "ignored_stale")]
@@ -3152,7 +2329,7 @@ pub mod components {
         #[serde(rename = "rejected")]
         Rejected,
     }
-    impl ::std::fmt::Display for MirrorResultResultsItemOutcome {
+    impl ::std::fmt::Display for MirrorOutcome {
         fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
             match *self {
                 Self::Applied => f.write_str("applied"),
@@ -3161,7 +2338,7 @@ pub mod components {
             }
         }
     }
-    impl ::std::str::FromStr for MirrorResultResultsItemOutcome {
+    impl ::std::str::FromStr for MirrorOutcome {
         type Err = self::error::ConversionError;
         fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
             match value {
@@ -3172,13 +2349,13 @@ pub mod components {
             }
         }
     }
-    impl ::std::convert::TryFrom<&str> for MirrorResultResultsItemOutcome {
+    impl ::std::convert::TryFrom<&str> for MirrorOutcome {
         type Error = self::error::ConversionError;
         fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
             value.parse()
         }
     }
-    impl ::std::convert::TryFrom<::std::string::String> for MirrorResultResultsItemOutcome {
+    impl ::std::convert::TryFrom<::std::string::String> for MirrorOutcome {
         type Error = self::error::ConversionError;
         fn try_from(
             value: ::std::string::String,
@@ -3186,13 +2363,62 @@ pub mod components {
             value.parse()
         }
     }
-    ///An amount in minor units.
+    ///One result per operation, in request order.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct Money {
-        ///Minor units (cents).
-        pub amount_minor: i64,
-        ///ISO 4217, upper case.
-        pub currency: ::std::string::String,
+    pub struct MirrorResult {
+        ///The results.
+        pub results: ::std::vec::Vec<MirrorItemResult>,
+    }
+    ///What an operation is about.
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+    )]
+    pub enum MirrorSubject {
+        #[serde(rename = "app")]
+        App,
+        #[serde(rename = "deployment")]
+        Deployment,
+    }
+    impl ::std::fmt::Display for MirrorSubject {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::App => f.write_str("app"),
+                Self::Deployment => f.write_str("deployment"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for MirrorSubject {
+        type Err = self::error::ConversionError;
+        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "app" => Ok(Self::App),
+                "deployment" => Ok(Self::Deployment),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for MirrorSubject {
+        type Error = self::error::ConversionError;
+        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for MirrorSubject {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
     }
     ///One authoritative membership of the caller (claims inside tokens are only a hint).
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -3235,7 +2461,8 @@ pub mod components {
         ///The request it was made for.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub job_id: ::std::option::Option<::std::string::String>,
-        ///`pending`, `ready`, `failed` or `revoked`.
+        /**`pending`, `ready`, `failed`, `revoked` or `expired` (a secret not fetched in time was
+        erased: ask again).*/
         pub status: ::std::string::String,
     }
     ///The installation's sign-in endpoints for its Ever ID client.
@@ -3328,18 +2555,6 @@ pub mod components {
             value.parse()
         }
     }
-    /**Cursor pagination envelope. Every list endpoint returns `items` and
-    `next_cursor` (`null` when the page is the last one). Order is
-    `(created_at DESC, id DESC)` unless the endpoint says otherwise. There are
-    no offsets and no totals.
-    */
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct Page {
-        pub items: ::std::vec::Vec<::serde_json::Value>,
-        ///Opaque cursor to pass as `?cursor=` for the next page.
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub next_cursor: ::std::option::Option<::std::string::String>,
-    }
     ///A person link as the installation sees it.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct PersonLink {
@@ -3385,69 +2600,6 @@ pub mod components {
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub tenant_link_id: ::std::option::Option<::std::string::String>,
     }
-    ///Pricing is delegated to the app; `external` means the vendor bills on its own site.
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum PricingModel {
-        #[serde(rename = "free")]
-        Free,
-        #[serde(rename = "one_time")]
-        OneTime,
-        #[serde(rename = "subscription")]
-        Subscription,
-        #[serde(rename = "per_unit")]
-        PerUnit,
-        #[serde(rename = "external")]
-        External,
-    }
-    impl ::std::fmt::Display for PricingModel {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Free => f.write_str("free"),
-                Self::OneTime => f.write_str("one_time"),
-                Self::Subscription => f.write_str("subscription"),
-                Self::PerUnit => f.write_str("per_unit"),
-                Self::External => f.write_str("external"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for PricingModel {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "free" => Ok(Self::Free),
-                "one_time" => Ok(Self::OneTime),
-                "subscription" => Ok(Self::Subscription),
-                "per_unit" => Ok(Self::PerUnit),
-                "external" => Ok(Self::External),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for PricingModel {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for PricingModel {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
     ///An RFC 9457 problem document.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct Problem {
@@ -3461,6 +2613,12 @@ pub mod components {
         ///The request id (`x-request-id`); filled in by the API for every problem it sends.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub instance: ::std::option::Option<::std::string::String>,
+        /**Which refusal this is, where one `code` stands for several: a stable token for clients to
+        branch on, named by the operation that sends it (a listing's `illegal_transition`:
+        `listing_in_review`, `listing_not_reviewed`, ...; a licence refusal: `licence_pending`,
+        `licence_not_osi`, `no_public_repository`). Absent where the code says it all.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub reason: ::std::option::Option<::std::string::String>,
         /**Seconds until a retry can succeed (`rate_limited`, `idempotency_in_progress`); mirrors
         `Retry-After`.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -3473,286 +2631,25 @@ pub mod components {
         #[serde(rename = "type")]
         pub type_: ::std::string::String,
     }
-    ///The Ever product a record belongs to. `demand` is listed with status `soon` and accepts no connections.
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum ProductCode {
-        #[serde(rename = "gauzy")]
-        Gauzy,
-        #[serde(rename = "teams")]
-        Teams,
-        #[serde(rename = "works")]
-        Works,
-        #[serde(rename = "rec")]
-        Rec,
-        #[serde(rename = "traduora")]
-        Traduora,
-        #[serde(rename = "demand")]
-        Demand,
+    ///The grant's state after a report.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ProviderGrantStateView {
+        ///The grant.
+        pub grant_id: ::std::string::String,
+        ///Its state.
+        pub status: ::std::string::String,
     }
-    impl ::std::fmt::Display for ProductCode {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Gauzy => f.write_str("gauzy"),
-                Self::Teams => f.write_str("teams"),
-                Self::Works => f.write_str("works"),
-                Self::Rec => f.write_str("rec"),
-                Self::Traduora => f.write_str("traduora"),
-                Self::Demand => f.write_str("demand"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for ProductCode {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "gauzy" => Ok(Self::Gauzy),
-                "teams" => Ok(Self::Teams),
-                "works" => Ok(Self::Works),
-                "rec" => Ok(Self::Rec),
-                "traduora" => Ok(Self::Traduora),
-                "demand" => Ok(Self::Demand),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for ProductCode {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for ProductCode {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///A provider access grant as the installation reads it (`provider_access`). `email` and `name` of the invitee appear only once the provider person accepted the grant.
+    ///What the installation did.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
-    pub struct ProviderGrant {
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub email: ::std::option::Option<::std::string::String>,
-        pub grant_id: Ulid,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub name: ::std::option::Option<::std::string::String>,
-        ///The product role the provider organization asked for.
-        pub role: ::std::string::String,
-        pub status: ProviderGrantStatusValue,
-    }
-    ///`ProviderGrantState`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    #[serde(deny_unknown_fields)]
-    pub struct ProviderGrantState {
-        pub grant_id: Ulid,
-        pub status: ProviderGrantStateStatus,
-    }
-    ///`ProviderGrantStateStatus`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum ProviderGrantStateStatus {
-        #[serde(rename = "person_accepted")]
-        PersonAccepted,
-        #[serde(rename = "accepted")]
-        Accepted,
-        #[serde(rename = "declined")]
-        Declined,
-        #[serde(rename = "revoked")]
-        Revoked,
-        #[serde(rename = "expired")]
-        Expired,
-    }
-    impl ::std::fmt::Display for ProviderGrantStateStatus {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::PersonAccepted => f.write_str("person_accepted"),
-                Self::Accepted => f.write_str("accepted"),
-                Self::Declined => f.write_str("declined"),
-                Self::Revoked => f.write_str("revoked"),
-                Self::Expired => f.write_str("expired"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for ProviderGrantStateStatus {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "person_accepted" => Ok(Self::PersonAccepted),
-                "accepted" => Ok(Self::Accepted),
-                "declined" => Ok(Self::Declined),
-                "revoked" => Ok(Self::Revoked),
-                "expired" => Ok(Self::Expired),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for ProviderGrantStateStatus {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for ProviderGrantStateStatus {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`ProviderGrantStatus`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    #[serde(deny_unknown_fields)]
-    pub struct ProviderGrantStatus {
-        pub grant_id: Ulid,
+    pub struct ProviderGrantStatusReport {
+        ///The grant (as in the path).
+        pub grant_id: ::std::string::String,
+        ///The product's own user (required with `accepted`; never a name or an address).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub product_user_ref: ::std::option::Option<::std::string::String>,
-        pub status: ProviderGrantStatusStatus,
-    }
-    ///`ProviderGrantStatusStatus`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum ProviderGrantStatusStatus {
-        #[serde(rename = "accepted")]
-        Accepted,
-        #[serde(rename = "declined")]
-        Declined,
-        #[serde(rename = "revoked")]
-        Revoked,
-        #[serde(rename = "expired")]
-        Expired,
-    }
-    impl ::std::fmt::Display for ProviderGrantStatusStatus {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Accepted => f.write_str("accepted"),
-                Self::Declined => f.write_str("declined"),
-                Self::Revoked => f.write_str("revoked"),
-                Self::Expired => f.write_str("expired"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for ProviderGrantStatusStatus {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "accepted" => Ok(Self::Accepted),
-                "declined" => Ok(Self::Declined),
-                "revoked" => Ok(Self::Revoked),
-                "expired" => Ok(Self::Expired),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for ProviderGrantStatusStatus {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for ProviderGrantStatusStatus {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`ProviderGrantStatusValue`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum ProviderGrantStatusValue {
-        #[serde(rename = "person_accepted")]
-        PersonAccepted,
-        #[serde(rename = "accepted")]
-        Accepted,
-        #[serde(rename = "declined")]
-        Declined,
-        #[serde(rename = "revoked")]
-        Revoked,
-        #[serde(rename = "expired")]
-        Expired,
-    }
-    impl ::std::fmt::Display for ProviderGrantStatusValue {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::PersonAccepted => f.write_str("person_accepted"),
-                Self::Accepted => f.write_str("accepted"),
-                Self::Declined => f.write_str("declined"),
-                Self::Revoked => f.write_str("revoked"),
-                Self::Expired => f.write_str("expired"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for ProviderGrantStatusValue {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "person_accepted" => Ok(Self::PersonAccepted),
-                "accepted" => Ok(Self::Accepted),
-                "declined" => Ok(Self::Declined),
-                "revoked" => Ok(Self::Revoked),
-                "expired" => Ok(Self::Expired),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for ProviderGrantStatusValue {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for ProviderGrantStatusValue {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
+        ///`accepted`, `declined`, `revoked` or `expired`.
+        pub status: ::std::string::String,
     }
     ///The public address as stored (normalised: lower-case host, no default port).
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -3767,6 +2664,19 @@ pub mod components {
         /**The installation's public address: an absolute `https` URL with a host, no credentials,
         no query, no fragment, at most 2 048 characters.*/
         pub base_url: ::std::string::String,
+    }
+    ///One salt version as published.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct PublishedSalt {
+        ///When it starts.
+        pub active_from: ::std::string::String,
+        ///When it stops answering, when that is set.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub retire_after: ::std::option::Option<::std::string::String>,
+        ///32 random bytes in base64url without padding. Public by design.
+        pub salt: ::std::string::String,
+        ///The version.
+        pub version: i64,
     }
     /**Code-first connect: the installation redeems a connect code with its own Ed25519 connect
     key, which becomes its credential. The connect key never signs anonymous statistics (those
@@ -3785,10 +2695,11 @@ pub mod components {
         pub install_source: ::std::string::String,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub kind: ::std::option::Option<ConnectKind>,
-        ///The product the installation runs.
+        /**The product the installation runs; an App connects as `app:<app id>` with `kind: app`
+        where Apps connect.*/
         pub product: ::std::string::String,
         ///Its connect key: an Ed25519 public JWK (`kty: OKP`, `crv: Ed25519`, `x`).
-        pub public_jwk: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+        pub public_jwk: ConnectPublicJwk,
         /**The origins (`https://host[:port]`; plain `http` only on `localhost`, `127.0.0.1` or
         `[::1]`) the installation's consent links may return to, at most four. Only a digest of
         each is kept, never the address; a consent link naming another host is refused. Absent or
@@ -3842,27 +2753,15 @@ pub mod components {
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub product_tenant_id: ::std::option::Option<::std::string::String>,
     }
-    /**Active salt versions. The salt is public by design; privacy comes from
-    the one-way hash, opt-in only answers, feature-scoped results, rate
-    limits and the rule that queried hashes are never persisted or logged.
-    A new version is added with `active_from`; the old one answers until
-    `retire_after` (>= 180 days).
-    */
+    ///The salts an installation hashes with.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct SaltSet {
-        pub active: ::std::vec::Vec<SaltSetActiveItem>,
+    pub struct SaltDocument {
+        ///The versions that have not retired.
+        pub active: ::std::vec::Vec<PublishedSalt>,
+        ///The normalization version.
         pub normalization_version: i64,
+        ///Where the test vectors are.
         pub test_vectors_url: ::std::string::String,
-    }
-    ///`SaltSetActiveItem`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct SaltSetActiveItem {
-        pub active_from: Timestamp,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub retire_after: ::std::option::Option<::std::string::String>,
-        ///32 random bytes, base64url.
-        pub salt: ::std::string::String,
-        pub version: i64,
     }
     ///A rotated secret: the new one, shown once, and how long the old one keeps signing beside it.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -3873,46 +2772,17 @@ pub mod components {
         ///The new signing secret.
         pub secret: ::std::string::String,
     }
-    ///Product version string as reported by the instance.
-    #[derive(
-        ::serde::Deserialize, ::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
-    )]
-    #[serde(transparent)]
-    pub struct SemVer(pub ::std::string::String);
-    impl ::std::ops::Deref for SemVer {
-        type Target = ::std::string::String;
-        fn deref(&self) -> &::std::string::String {
-            &self.0
-        }
-    }
-    impl ::std::convert::From<SemVer> for ::std::string::String {
-        fn from(value: SemVer) -> Self {
-            value.0
-        }
-    }
-    impl ::std::convert::From<::std::string::String> for SemVer {
-        fn from(value: ::std::string::String) -> Self {
-            Self(value)
-        }
-    }
-    impl ::std::fmt::Display for SemVer {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            self.0.fmt(f)
-        }
-    }
-    impl ::std::str::FromStr for SemVer {
-        type Err = ::std::convert::Infallible;
-        fn from_str(value: &str) -> ::std::result::Result<Self, Self::Err> {
-            Ok(Self(value.to_string()))
-        }
-    }
-    ///`SsoDiscover`
+    /**What discovery answers: the same `{"sso": false}` for every domain without an active Company
+    sign-in, so the answer tells nothing more.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct SsoDiscover {
+    pub struct SsoDiscovery {
+        ///Where to sign in with the company's account.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub entry: ::std::option::Option<::std::string::String>,
+        ///That organization's handle.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub handle: ::std::option::Option<Handle>,
+        pub handle: ::std::option::Option<::std::string::String>,
+        ///The domain belongs to an organization with an active Company sign-in.
         pub sso: bool,
     }
     ///The answer to an accepted report.
@@ -4001,6 +2871,10 @@ pub mod components {
         ///Who linked it.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub linked_by_person_id: ::std::option::Option<::std::string::String>,
+        /**The organization's handle (`ever.co/<handle>`) as it stands now; `null` for an
+        organization that holds none.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub org_handle: ::std::option::Option<::std::string::String>,
         ///The organization.
         pub org_id: ::std::string::String,
         ///The product.
@@ -4035,10 +2909,11 @@ pub mod components {
         ///The product tenant's id.
         pub product_tenant_id: ::std::string::String,
     }
-    ///Re-key an installation-wide tenant link to one product organization, once the product gained organizations (Ever Traduora - the `*` link becomes the id of the default organization).
+    ///The one product organization the installation-wide link becomes.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct TenantLinkRekey {
+        ///The product organization's id (letters, digits and `._:-`; never `*`).
         pub product_tenant_id: ::std::string::String,
     }
     ///The body of a test (optional).
@@ -4139,6 +3014,44 @@ pub mod components {
             Ok(Self(value.to_string()))
         }
     }
+    ///The empty answer.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(transparent)]
+    pub struct UsageAccepted(pub ::serde_json::Map<::std::string::String, ::serde_json::Value>);
+    impl ::std::ops::Deref for UsageAccepted {
+        type Target = ::serde_json::Map<::std::string::String, ::serde_json::Value>;
+        fn deref(&self) -> &::serde_json::Map<::std::string::String, ::serde_json::Value> {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<UsageAccepted>
+        for ::serde_json::Map<::std::string::String, ::serde_json::Value>
+    {
+        fn from(value: UsageAccepted) -> Self {
+            value.0
+        }
+    }
+    impl ::std::convert::From<::serde_json::Map<::std::string::String, ::serde_json::Value>>
+        for UsageAccepted
+    {
+        fn from(value: ::serde_json::Map<::std::string::String, ::serde_json::Value>) -> Self {
+            Self(value)
+        }
+    }
+    ///One count.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct UsageItem {
+        ///A meter an installation may report (`employees.reported`, `stats.reports`).
+        pub meter_key: ::std::string::String,
+        ///`YYYY-MM` or `YYYY-MM-DD`.
+        pub period: ::std::string::String,
+        ///The product tenant, when sent: it must be the tenant of the link in `Ever-Link-Id`.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub product_tenant_id: ::std::option::Option<::std::string::String>,
+        ///The count.
+        pub quantity: i64,
+    }
     ///Push alternative to the pull probe (integration `usage_reporting`).
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
@@ -4160,89 +3073,12 @@ pub mod components {
         pub quantity: i64,
         pub unit: ::std::string::String,
     }
-    ///Instance-reported meters (integration `usage_reporting`). Only meters listed in the consented configuration are accepted; anything else answers 422.
+    ///What an installation reports: counts, never a name or an identifier of a person.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct UsageReport {
-        pub items: ::std::vec::Vec<UsageReportItemsItem>,
-    }
-    ///`UsageReportItemsItem`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    #[serde(deny_unknown_fields)]
-    pub struct UsageReportItemsItem {
-        pub meter_key: MeterKey,
-        pub period: ::std::string::String,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub product_tenant_id: ::std::option::Option<::std::string::String>,
-        pub quantity: i64,
-    }
-    ///`Vendor`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct Vendor {
-        pub handle: Handle,
-        pub kind: VendorKind,
-        pub name: ::std::string::String,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub verified: ::std::option::Option<bool>,
-    }
-    ///`VendorKind`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum VendorKind {
-        #[serde(rename = "ever")]
-        Ever,
-        #[serde(rename = "partner")]
-        Partner,
-        #[serde(rename = "third_party")]
-        ThirdParty,
-        #[serde(rename = "community")]
-        Community,
-    }
-    impl ::std::fmt::Display for VendorKind {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Ever => f.write_str("ever"),
-                Self::Partner => f.write_str("partner"),
-                Self::ThirdParty => f.write_str("third_party"),
-                Self::Community => f.write_str("community"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for VendorKind {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "ever" => Ok(Self::Ever),
-                "partner" => Ok(Self::Partner),
-                "third_party" => Ok(Self::ThirdParty),
-                "community" => Ok(Self::Community),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for VendorKind {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for VendorKind {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
+        ///1 to 100 counts.
+        pub items: ::std::vec::Vec<UsageItem>,
     }
     ///A new endpoint.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]

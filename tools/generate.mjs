@@ -360,7 +360,12 @@ function rustfmt(source) {
       }),
     );
   } catch (error) {
-    throw new Error(`rustfmt failed:\n${error.stderr?.toString() ?? error.message}`);
+    // An empty stderr says nothing: name the binary and how it ended (exit status, signal, spawn error code) too.
+    const how = [`status ${error.status ?? '-'}`, `signal ${error.signal ?? '-'}`, error.code && `code ${error.code}`]
+      .filter(Boolean)
+      .join(', ');
+    const stderr = error.stderr?.toString().trim();
+    throw new Error(`rustfmt failed (${bin}: ${how}):\n${stderr || error.message}`);
   }
 }
 
@@ -382,6 +387,8 @@ export interface IntegrationScopeRow {
   readonly purpose: string;
   readonly retention: string;
   readonly group?: string;
+  /** The products this row applies to, when it is not every product of the integration. */
+  readonly products?: readonly string[];
 }
 
 /** An integration definition: the same data app.ever.co renders its consent screen from. */

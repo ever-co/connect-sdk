@@ -44,9 +44,20 @@ In a mode's environment (and an adapter's `env`), `__MOCK_URL__` is the mock pla
 | `EVER_PLATFORM_ISSUER` | `__MOCK_ISSUER__`: `https://mock-platform.test` (or the `issuer` of `mock_config`) | the documents name an https issuer; the product passes it to the SDK client (`issuer`), which honours it for a local base URL only |
 | `EVER_PLATFORM_ROOT_KEYS_FILE` | `/ever-audit/roots.json` | the harness copies the mock's TEST root, for that issuer, to this path before the product starts |
 
+Beside the root file the harness puts the mock's TEST CA, `mock-platform-ca.pem`
+(`/ever-audit/mock-platform-ca.pem` in the modes above). The mock's Ever ID issuer, which the sign-in
+client of row 14 names, is `https://<subnet>.252:8443/idp` under that CA (a product's OpenID Connect
+client takes a plain-http issuer on its own machine only): a product that signs a person in during
+`every_trigger` (rows 19 and 22) trusts it, for a Node product with
+`NODE_EXTRA_CA_CERTS: /ever-audit/mock-platform-ca.pem` in its adapter's `env`. The driver trusts it
+already (`NODE_EXTRA_CA_CERTS` in its image), so an adapter follows the sign-in's redirects with
+`fetch` and `redirect: 'manual'`, as a browser would. The sign-in calls are not in the mock's
+record. See *The Ever ID issuer* in [docs/mock-platform.md](../../docs/mock-platform.md).
+
 The mock keeps its compose name `mock-platform` as an alias for the driver. A product's own `subnet`
 must be a /24 of a private range (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) for the mock's
-address to count as local (see [docs/mock-platform.md](../../docs/mock-platform.md)).
+address to count as local, and for the TEST CA, whose name constraints permit private addresses
+only, to sign for its issuer (see [docs/mock-platform.md](../../docs/mock-platform.md)).
 
 ## What is checked
 
@@ -97,10 +108,20 @@ files:
   product process starts. The product joins the same namespace (`network_mode: service:<holder>`).
 - **The mock platform** runs only in positive modes, built from the bundled mock (or `mock_image`),
   with a real-time clock so products sign with their own clock, at the fixed address `<subnet>.252`
-  of the sealed default network (the products reach it there; the driver by its alias).
+  of the sealed default network (the products reach it there; the driver by its alias): the API on
+  8080, and over https on 8443 its Ever ID issuer (`ever_id.issuer` of `mock_config`, by default
+  `https://<subnet>.252:8443/idp`).
 - **The driver.** A small container on the sealed Docker network waits for `health_url`, runs the
   adapter's hooks, requests the managed operation (`positive_managed`), probes the module routes
-  and reads the mock's record. Its own traffic never passes through a sniffed namespace.
+  and reads the mock's record. Its own traffic never passes through a sniffed namespace. Each step
+  runs as a named container with a time limit (15 minutes; for the scenario at least `health_timeout_s`
+  + 5 minutes, for the watch at least `wait_s` + 6 minutes): a step that runs out of time is a fault
+  of the run, with what it printed so far in `driver-<step>.log`, and its container is removed.
+- **The other product services** (a paired API, a database) keep Docker's resolver for the compose
+  names, which they look up as written (`ndots:0`, unless the service sets its own `dns`,
+  `dns_search` or `dns_opt`): on a Kubernetes runner a container inherits the pod's search domains
+  with `ndots:5`, Docker's resolver answers SERVFAIL for those on a sealed network, and a musl
+  resolver (Alpine images) stops at a SERVFAIL, so `db` would never resolve.
 
 Nothing is mounted from the host: images are built from their directories and files are copied in
 with `docker cp`, so the audit runs the same on a laptop, on `ubuntu-latest` and on self-hosted

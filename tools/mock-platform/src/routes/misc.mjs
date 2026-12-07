@@ -5,6 +5,10 @@ import { randomBytes } from 'node:crypto';
 import { b64url } from '../crypto.mjs';
 import { fail } from '../problem.mjs';
 
+/** The meters an installation may report (the platform's instance-reported meters). */
+const REPORTABLE_METERS = new Set(['employees.reported', 'stats.reports']);
+const USAGE_PERIOD = /^20[0-9]{2}-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?$/;
+
 const INSTALL_TRANSITIONS = {
   requested: ['installing', 'failed', 'removed'],
   installing: ['installed', 'failed'],
@@ -216,13 +220,20 @@ export const miscHandlers = {
   },
 
   completeProvisionIntent({ state, instance, params, body }) {
+    // As the platform: the caller's own installation only; an intent answered once is answered, for
+    // that installation, whatever a repeat says; expired or replaced answers 410.
+    if (body.instance_id !== instance.id) fail(403, 'forbidden_role', "instance_id must be the token's own installation");
+    if (!['created', 'already_linked', 'refused'].includes(body.result)) {
+      fail(422, 'validation_failed', 'result is `created`, `already_linked` or `refused`');
+    }
     const intent = state.intents.get(params.jti);
-    if (!intent || intent.instance_id !== instance.id) fail(404, 'not_found', 'no provisioning intent with this id');
-    if (intent.expires_at <= state.now() && !intent.completed) fail(410, 'gone', 'the intent expired');
+    if (!intent) fail(404, 'not_found', 'no provisioning intent with this id');
     if (intent.completed) {
-      if (intent.result !== body.result) fail(409, 'illegal_transition', 'the intent was completed with another result');
+      if (intent.instance_id !== instance.id) fail(409, 'intent_consumed', 'another installation answered this intent');
       return { status: 200, body: { status: 'already_completed', tenant_link_id: intent.tenant_link_id, job_id: intent.job_id } };
     }
+    if (intent.expires_at <= state.now()) fail(410, 'intent_expired', 'this intent expired or was replaced');
+    if (intent.instance_id !== instance.id) fail(422, 'product_mismatch', 'the intent names another installation');
     Object.assign(intent, {
       completed: true,
       result: body.result,
@@ -232,7 +243,21 @@ export const miscHandlers = {
     return { status: 200, body: { status: 'completed', tenant_link_id: intent.tenant_link_id, job_id: intent.job_id } };
   },
 
-  instanceReportUsage() {
+  // As the platform: 1 to 100 counts of meters an installation may report, for the link's own
+  // tenant when one is named, each for a period in the form that has started (a day of skew);
+  // any fault stores nothing.
+  instanceReportUsage({ state, instance, headers, body }) {
+    const field = (path, message) => fail(422, 'validation_failed', undefined, { errors: [{ path, code: 'invalid', message }] });
+    if (body.items.length < 1 || body.items.length > 100) field('/items', '1 to 100 counts');
+    const link = instance.links[String(headers['ever-link-id']).trim()];
+    const lastMonth = new Date((state.now() + 86400) * 1000).toISOString().slice(0, 7);
+    body.items.forEach((item, at) => {
+      if (!REPORTABLE_METERS.has(item.meter_key)) field(`/items/${at}/meter_key`, 'not a meter an installation may report');
+      if (item.product_tenant_id !== undefined && item.product_tenant_id !== link?.product_tenant_id)
+        field(`/items/${at}/product_tenant_id`, 'not the tenant of the link in Ever-Link-Id');
+      if (!USAGE_PERIOD.test(item.period)) field(`/items/${at}/period`, 'YYYY-MM or YYYY-MM-DD');
+      if (item.period.slice(0, 7) > lastMonth) field(`/items/${at}/period`, 'a period that has not started');
+    });
     return { status: 202, body: {} };
   },
 
@@ -331,9 +356,20 @@ export const miscHandlers = {
   instanceGetProviderGrant({ state, instance, params }) {
     const g = state.grants.get(params.grant);
     if (!g || g.instance_id !== instance.id) fail(404, 'not_found', 'no such grant');
-    if (g.status !== 'person_accepted' && g.status !== 'accepted')
-      fail(409, 'illegal_transition', 'the provider person has not accepted the grant yet');
-    return { status: 200, body: { grant_id: g.id, status: g.status, role: g.role, email: g.email, name: g.name } };
+    // Nothing about the invitee before the provider's person accepted; their e-mail and name only
+    // while the grant stands.
+    if (g.status === 'requested') fail(409, 'grant_not_accepted', 'the provider person has not accepted the grant yet');
+    const invitee = g.status === 'person_accepted' || g.status === 'accepted';
+    return {
+      status: 200,
+      body: {
+        grant_id: g.id,
+        status: g.status,
+        role: g.role,
+        expires_at: g.expires_at,
+        ...(invitee ? { email: g.email, name: g.name } : {}),
+      },
+    };
   },
 
   instanceReportProviderGrantStatus({ state, instance, params, body }) {

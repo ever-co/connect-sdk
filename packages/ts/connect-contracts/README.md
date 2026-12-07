@@ -1,7 +1,7 @@
 # @ever-co/connect-contracts
 
 The wire contracts between an installation of an Ever product and the Ever Platform API, generated
-from the contract files of [ever-co/ever-connect-sdk](https://github.com/ever-co/ever-connect-sdk):
+from the contract files of [ever-co/connect-sdk](https://github.com/ever-co/connect-sdk):
 
 - TypeScript types for every request and response body (`components`, `operations`, `paths` and
   named aliases such as `RedeemRequest` or `EntitlementV1`);
@@ -22,7 +22,7 @@ which depends on this package at the same version.
 npm install @ever-co/connect-contracts@next   # pnpm add / yarn add work the same way
 ```
 
-`1.0.0-rc.8` is a release candidate, published under the `next` dist-tag. Pin the exact version:
+`1.0.0-rc.9` is a release candidate, published under the `next` dist-tag. Pin the exact version:
 the contracts follow semantic versioning, and the SDK and the contracts always carry the same one.
 
 ```ts
@@ -32,4 +32,4 @@ import statsSchema from '@ever-co/connect-contracts/schemas/ever.stats.v1.json' 
 
 ## Licence
 
-See the [LICENSE](https://github.com/ever-co/ever-connect-sdk/blob/main/LICENSE) file at the root of the repository.
+See the [LICENSE](https://github.com/ever-co/connect-sdk/blob/main/LICENSE) file at the root of the repository.

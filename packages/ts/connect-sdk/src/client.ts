@@ -15,7 +15,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { CONSTANTS, type operations, type Product } from '@ever-co/connect-contracts';
+import { CONSTANTS, type LinkMembership, type operations, type Product } from '@ever-co/connect-contracts';
 import { signClientAssertion } from './assertion';
 import { ULID } from './encoding';
 import { type CachedEntitlement, type VerifiedEntitlement, verifyEntitlement } from './entitlement';
@@ -25,6 +25,7 @@ import type { InstanceSigner } from './keys';
 import { KeySet, type KeySetUpdate } from './keyset';
 import { isLocalUrl, originOf, warnOnce } from './local';
 import { pinnedRootKeys, type RootKey, type VerifiedKeyManifest, verifyKeyManifest } from './manifest';
+import { MAX_PAGE_SIZE, readAllPages } from './paging';
 import { schemaViolations } from './schema';
 import type { SignedStatsReport } from './stats';
 import { InstanceTokens } from './token';
@@ -61,11 +62,28 @@ export interface CallInput<B = unknown> {
   readonly signal?: AbortSignal;
 }
 
+/** One page of a tenant link's members: after `cursor` (the previous page's `next_cursor`), `limit` 1..100 (the platform's default 25). */
+export interface LinkMembershipsPageOptions {
+  readonly cursor?: string | null;
+  readonly limit?: number;
+  readonly signal?: AbortSignal;
+}
+
+/** Every member of a tenant link: `limit` per page (default 100), at most `maxPages` pages (default 1,000). */
+export interface LinkMembershipsReadOptions {
+  readonly limit?: number;
+  readonly maxPages?: number;
+  readonly signal?: AbortSignal;
+}
+
 export interface EverPlatformClientOptions {
   /** `EVER_PLATFORM_API_URL`: https, or http on a local host only. */
   readonly baseUrl: string;
-  /** Names the product in the `User-Agent`. */
-  readonly userAgentProduct: { readonly product: Product; readonly version: string };
+  /**
+   * Names the product in the `User-Agent`: one of the products, or, for an App, the product it
+   * redeemed its connect code for (`app:<app id>`).
+   */
+  readonly userAgentProduct: { readonly product: Product | AppProduct; readonly version: string };
   /** The connect key (never the statistics key). Needed for every call that uses the instance token. */
   readonly signer?: InstanceSigner;
   /** The Registry id the redeem answered; null before the first redeem. */
@@ -86,6 +104,14 @@ export interface EverPlatformClientOptions {
   readonly onWarning?: (message: string) => void;
   /** The environment `EVER_PLATFORM_ROOT_KEYS_FILE` is read from (default `process.env`). */
   readonly env?: Readonly<Record<string, string | undefined>>;
+}
+
+/** The product of an App that connects (`kind: app`): `app:` and the App's id. */
+export type AppProduct = `app:${string}`;
+
+/** Whether `product` is an App's product: `app:` and a canonical (upper case) ULID, as the platform stores it. */
+export function isAppProduct(product: unknown): product is AppProduct {
+  return typeof product === 'string' && /^app:[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(product);
 }
 
 /** The root keys a client trusts: the pinned ones, plus extra ones for a local base URL only. */
@@ -130,8 +156,8 @@ export function createEverPlatformClient(o: EverPlatformClientOptions) {
   const issuer = (local && o.issuer !== undefined ? originOf(o.issuer) : null) ?? base.origin;
   const rootKeys = resolveRootKeys({ baseUrl: o.baseUrl, rootKeys: o.rootKeys, env: o.env, onWarning: o.onWarning });
   const product = o.userAgentProduct;
-  if (!product || !CONSTANTS.products.includes(product.product) || !/^[\x21-\x7e]{1,64}$/.test(product.version))
-    throw new TypeError('userAgentProduct names a product and its version');
+  const named = !!product && (CONSTANTS.products.includes(product.product as Product) || isAppProduct(product.product));
+  if (!named || !/^[\x21-\x7e]{1,64}$/.test(product.version)) throw new TypeError('userAgentProduct names a product and its version');
   const userAgent = `ever-connect-sdk/${SDK_VERSION} (${product.product}/${product.version})`;
   const registryId = () => (o.registryInstanceId ? o.registryInstanceId() : null);
   const tokens = new InstanceTokens({
@@ -301,6 +327,14 @@ export function createEverPlatformClient(o: EverPlatformClientOptions) {
     return (await answer(op, res)) as ResponseBody<'ingestStatsReport'>;
   }
 
+  /** One page of a tenant link's members (`instances.tenantLinks.memberships`). */
+  const linkMemberships = (linkId: string, page: LinkMembershipsPageOptions = {}) =>
+    plain('instanceListLinkMemberships', {
+      path: { link: linkId },
+      query: { cursor: page.cursor ?? undefined, limit: page.limit },
+      signal: page.signal,
+    });
+
   async function manifest(): Promise<VerifiedKeyManifest> {
     const body = await plain('get_key_manifest');
     return verifyKeyManifest(body, { unsafeRootKeys: rootKeys, issuer, now: now() });
@@ -361,6 +395,24 @@ export function createEverPlatformClient(o: EverPlatformClientOptions) {
         remove: (linkId: string) => plain('instanceUnlinkTenantLink', { path: { link: linkId } }),
         rekey: (linkId: string, req: RequestBody<'instanceRekeyTenantLink'>) =>
           plain('instanceRekeyTenantLink', { path: { link: linkId }, body: req }),
+        /**
+         * One page of the current members of the organization the tenant link points at, named as
+         * the feed's membership events name them (Ever ID issuer and subject, the product user when
+         * a person link names one, the role). Read it after the feed answered `410 resync_required`.
+         * `404 module_disabled` while the platform sends no membership events.
+         */
+        memberships: linkMemberships,
+        /**
+         * Every member of the organization the tenant link points at: page after page (100 a page
+         * unless `limit` says otherwise) until `next_cursor` is `null`. Stops with a `PagingError` on a
+         * cursor handed out before or after `maxPages` pages (default 1,000), so a partial list is
+         * never answered as the whole one; a `ProblemError` of any page ends the read as it is.
+         */
+        allMemberships: (linkId: string, opts: LinkMembershipsReadOptions = {}): Promise<LinkMembership[]> =>
+          readAllPages<LinkMembership>(
+            (cursor) => linkMemberships(linkId, { cursor, limit: opts.limit ?? MAX_PAGE_SIZE, signal: opts.signal }),
+            opts.maxPages,
+          ),
       },
       identifiers: {
         put: (linkId: string, req: RequestBody<'instancePutLinkIdentifiers'>) =>
@@ -372,6 +424,8 @@ export function createEverPlatformClient(o: EverPlatformClientOptions) {
         request: (req: RequestBody<'instanceRequestOidcClient'>, idempotencyKey?: string) =>
           plain('instanceRequestOidcClient', { body: req, idempotencyKey }),
         get: () => plain('instanceGetOidcClient'),
+        /** Turns this installation's own sign-in client off (204, also when there is none); a new request issues a new secret. */
+        remove: () => plain('instanceDeleteOidcClient'),
       },
       personLinks: {
         /** The platform needs no Idempotency-Key here (the same report again answers the recorded link); a given one is ignored. */
@@ -391,8 +445,22 @@ export function createEverPlatformClient(o: EverPlatformClientOptions) {
           plain('instanceCreateBillingLink', { body: req, idempotencyKey, linkId }),
       },
       mirrorApps: {
-        push: (batch: RequestBody<'instanceMirrorApps'>) => plain('instanceMirrorApps', { body: batch }),
-        list: (cursor?: string, limit?: number) => plain('instanceListMirroredApps', { query: { cursor, limit } }),
+        /**
+         * Pushes a mirror batch. `linkId` (sent as `Ever-Link-Id`) names the tenant link the batch is
+         * for: `app_sync` must then be enabled for that link; without it, for at least one active link.
+         */
+        push: (batch: RequestBody<'instanceMirrorApps'>, linkId?: string) => plain('instanceMirrorApps', { body: batch, linkId }),
+        /**
+         * A page of the mirrored inventory; `link` keeps the apps of one tenant link and is also sent
+         * as `Ever-Link-Id`, so the read is gated on that link's `app_sync`.
+         */
+        list: (cursor?: string, limit?: number, link?: string) =>
+          plain('instanceListMirroredApps', { query: { cursor, limit, link }, linkId: link }),
+      },
+      installs: {
+        /** Reports an install's status for the tenant link the install acts for (`Ever-Link-Id`, required). */
+        reportStatus: (installId: string, linkId: string, req: RequestBody<'instanceReportInstallStatus'>) =>
+          plain('instanceReportInstallStatus', { path: { install: installId }, body: req, linkId }),
       },
       managedOperationResult: (operationId: string, req: RequestBody<'instanceReportManagedOperationResult'>) =>
         plain('instanceReportManagedOperationResult', { path: { operation: operationId }, body: req }),

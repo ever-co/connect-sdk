@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import YAML from 'yaml';
 import { checkPins, checkScope, pinLines } from '../check-schema-drift.mjs';
 import { REPO, readJson } from '../lib/common.mjs';
+import { parseDesignYaml } from '../lib/openapi-subset.mjs';
 import { checkRows } from '../sync-contract.mjs';
 
 const spec = YAML.parse(readFileSync(join(REPO, 'contracts/openapi/ever-platform.v1.yaml'), 'utf8'));
@@ -18,8 +19,8 @@ const ops = Object.entries(spec.paths).flatMap(([path, item]) =>
   METHODS.filter((m) => item[m]).map((m) => ({ method: m, path, op: item[m] })),
 );
 
-test('the table has 35 contiguous rows and every row is covered by the spec or pending upstream', () => {
-  assert.equal(rowsDoc.rows.length, 35);
+test('the table has 38 contiguous rows and every row is covered by the spec or pending upstream', () => {
+  assert.equal(rowsDoc.rows.length, 38);
   rowsDoc.rows.forEach((r, i) => assert.equal(r.row, i + 1));
   for (const r of rowsDoc.rows) {
     if (r.pending_upstream) {
@@ -180,4 +181,35 @@ test('the catalog is the one the platform publishes: no hidden row, the public n
   assert.ok(rows.every((r) => r.status !== 'hidden'));
   assert.equal(rows.find((r) => r.key === 'managed_operations')?.name, 'Maintenance operations');
   assert.equal(readJson(join(REPO, 'contracts/integrations/managed_operations.json')).name, 'Maintenance operations');
+});
+
+test('a design file: a plain one-line description holding ": " is read as quoted, with a warning; any other error fails', () => {
+  const warnings = [];
+  const warn = (m) => warnings.push(m);
+  assert.deepEqual(parseDesignYaml('a:\n  description: plain text\n', 'ok.yaml', warn), { a: { description: 'plain text' } });
+  assert.deepEqual(warnings, []);
+  const text = 'p:\n  - name: action\n    description: As `x` names it (`a`; `b` for a step: the code once).\n    in: path\n';
+  assert.deepEqual(parseDesignYaml(text, 'p.yaml', warn), {
+    p: [{ name: 'action', description: 'As `x` names it (`a`; `b` for a step: the code once).', in: 'path' }],
+  });
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /p\.yaml:3: the plain description contains ": "/);
+  assert.deepEqual(parseDesignYaml(text.replace(/\n/g, '\r\n'), 'crlf.yaml', warn).p[0].in, 'path');
+  assert.throws(() => parseDesignYaml('a:\n  name: one: two\n', 'other.yaml', warn));
+  assert.throws(() => parseDesignYaml('a: [unclosed\n', 'broken.yaml', warn));
+});
+
+test('a design file: a plain one-line description starting with a backtick is read as quoted, with a warning', () => {
+  const warnings = [];
+  const warn = (m) => warnings.push(m);
+  const text = 'p:\n  - name: price\n    description: `free` = every edition is free; `paid` = one is not.\n    in: query\n';
+  assert.deepEqual(parseDesignYaml(text, 'q.yaml', warn), {
+    p: [{ name: 'price', description: '`free` = every edition is free; `paid` = one is not.', in: 'query' }],
+  });
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /q\.yaml:3: the plain description starts with a reserved character/);
+  // Both cases in one file; a backtick elsewhere (another key) still fails.
+  const both = 'a:\n  summary: `x` first\n  description: holds: a colon\n';
+  assert.deepEqual(parseDesignYaml(both, 'both.yaml', warn), { a: { summary: '`x` first', description: 'holds: a colon' } });
+  assert.throws(() => parseDesignYaml('a:\n  name: `x` first\n', 'other.yaml', warn));
 });

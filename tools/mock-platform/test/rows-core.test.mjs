@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { verifyEntitlement, verifyManifest } from '../../test/lib/reference-verify.mjs';
-import { b64url, instanceKid, signBytes } from '../src/crypto.mjs';
+import { b64url, instanceKid, sha256, signBytes } from '../src/crypto.mjs';
 import { testKey, testRootEntry } from '../src/keys.mjs';
 import { expectOk, expectProblem, ISSUER, startMock } from './helpers.mjs';
 
@@ -358,7 +358,12 @@ describe('row 29: device-first connect', () => {
       env.call('POST', '/v1/connect/token', {
         body: {
           device_code: start.body.device_code,
-          client_assertion: env.assertion({ key: k, instanceId: kid, audience: `${ISSUER}/v1/connect/token` }),
+          client_assertion: env.assertion({
+            key: k,
+            instanceId: kid,
+            audience: `${ISSUER}/v1/connect/token`,
+            extra: { device_code_hash: b64url(sha256(start.body.device_code)) },
+          }),
         },
       });
     expectProblem(expect, await poll(), 400, 'authorization_pending');
@@ -371,6 +376,126 @@ describe('row 29: device-first connect', () => {
     expectOk(expect, ok, 200, 'connectDeviceToken');
     expect(ok.body.access_token).toMatch(/^evit_/);
     expectProblem(expect, await poll(), 400, 'expired_token');
+  });
+
+  it('three slow_down answers in a row revoke the code; a reset forgets the used assertion ids', async () => {
+    env = await startMock();
+    const key = testKey('connect');
+    const body = {
+      product: 'gauzy',
+      version: '1.0.0',
+      install_source: 'self-hosted',
+      public_jwk: { kty: 'OKP', crv: 'Ed25519', x: key.x },
+    };
+    const start = await env.call('POST', '/v1/connect/device', { body });
+    expectOk(expect, start, 200, 'connectDevice');
+    const kid = instanceKid(key.x);
+    const assertion = (code, jti) =>
+      env.assertion({
+        key,
+        instanceId: kid,
+        audience: `${ISSUER}/v1/connect/token`,
+        jti,
+        extra: { device_code_hash: b64url(sha256(code)) },
+      });
+    const poll = (code = start.body.device_code, jti) =>
+      env.call('POST', '/v1/connect/token', { body: { device_code: code, client_assertion: assertion(code, jti) } });
+    expectProblem(expect, await poll(undefined, 'jti-reused-after-reset-0001'), 400, 'authorization_pending');
+    for (let i = 0; i < 3; i += 1) expectProblem(expect, await poll(), 400, 'slow_down');
+    await env.admin('clock', { advance: 60 });
+    await env.admin('approve', { user_code: start.body.user_code });
+    expectProblem(expect, await poll(), 400, 'expired_token');
+    // After a reset the same assertion id may be used again (a fresh device code).
+    await env.admin('reset');
+    const again = await env.call('POST', '/v1/connect/device', { body });
+    expectOk(expect, again, 200, 'connectDevice');
+    expectProblem(expect, await poll(again.body.device_code, 'jti-reused-after-reset-0001'), 400, 'authorization_pending');
+  });
+
+  it('the device start checks the body as the redeem does', async () => {
+    env = await startMock();
+    const key = testKey('connect');
+    const ok = { product: 'gauzy', version: '1.0.0', install_source: 'self-hosted', public_jwk: { kty: 'OKP', crv: 'Ed25519', x: key.x } };
+    const start = (patch) => env.call('POST', '/v1/connect/device', { body: { ...ok, ...patch } });
+    expectProblem(expect, await start({ product: 'not-a-product' }), 422, 'validation_failed');
+    expectProblem(expect, await start({ version: 'v1' }), 422, 'validation_failed');
+    expectProblem(expect, await start({ install_source: 'somewhere' }), 422, 'validation_failed');
+    expectProblem(expect, await start({ serves_products: ['gauzy', 'demand'] }), 422, 'product_not_supported');
+    expectOk(expect, await start({}), 200, 'connectDevice');
+  });
+
+  it('the device start refuses every key an installation held, however long ago', async () => {
+    env = await startMock();
+    const { instanceId, token } = await env.connect();
+    const original = testKey('connect');
+    const first = testKey('connectNext');
+    const second = testKey('stranger');
+    const start = (key) =>
+      env.call('POST', '/v1/connect/device', {
+        body: { product: 'gauzy', version: '1.0.0', install_source: 'self-hosted', public_jwk: { kty: 'OKP', crv: 'Ed25519', x: key.x } },
+      });
+    expectProblem(expect, await start(original), 422, 'public_jwk_invalid');
+    const rotate = (current, next, n) =>
+      env.call('POST', '/v1/instances/me/keys', {
+        token,
+        body: env.rotation(instanceId, { current, next }),
+        headers: { 'idempotency-key': `held-${n}` },
+      });
+    expectOk(expect, await rotate(original, first, 1), 200, 'instanceRotateKey');
+    // Two rotations later the first key is neither the current one nor the previous one.
+    expectOk(expect, await rotate(first, second, 2), 200, 'instanceRotateKey');
+    expectProblem(expect, await start(original), 422, 'public_jwk_invalid');
+    expectProblem(expect, await start(first), 422, 'public_jwk_invalid');
+    expectProblem(expect, await start(second), 422, 'public_jwk_invalid');
+  });
+});
+
+describe('row 26: a provisioning hand-off', () => {
+  const complete = (token, jti, body) => env.call('POST', `/v1/provision-intents/${jti}/complete`, { token, body });
+
+  it('an answer is final: a repeat by the same installation is answered, whatever it says and however late', async () => {
+    env = await startMock();
+    const { instanceId, token } = await env.connect();
+    const { jti } = await env.admin('provision-intent', { expires_in_s: 60 });
+    const first = await complete(token, jti, { instance_id: instanceId, product_tenant_id: 'tenant-1', result: 'created' });
+    expectOk(expect, first, 200, 'completeProvisionIntent');
+    expect(first.body.status).toBe('completed');
+    for (const repeat of [
+      { instance_id: instanceId, product_tenant_id: 'tenant-2', result: 'refused' },
+      { instance_id: instanceId, product_tenant_id: 'tenant-1', result: 'created' },
+    ]) {
+      const again = await complete(token, jti, repeat);
+      expectOk(expect, again, 200, 'completeProvisionIntent');
+      expect(again.body).toEqual({ status: 'already_completed', tenant_link_id: first.body.tenant_link_id, job_id: first.body.job_id });
+    }
+    await env.admin('clock', { advance: 120 });
+    const late = await complete(token, jti, { instance_id: instanceId, product_tenant_id: 'tenant-1', result: 'created' });
+    expectOk(expect, late, 200, 'completeProvisionIntent');
+    expect(late.body.status).toBe('already_completed');
+  });
+
+  it('an unsupported result is refused and consumes nothing', async () => {
+    env = await startMock();
+    const { instanceId, token } = await env.connect();
+    const { jti } = await env.admin('provision-intent', {});
+    const body = { instance_id: instanceId, product_tenant_id: 'tenant-1' };
+    expectProblem(expect, await complete(token, jti, { ...body, result: 'bogus' }), 422, 'validation_failed');
+    const answer = await complete(token, jti, { ...body, result: 'created' });
+    expectOk(expect, answer, 200, 'completeProvisionIntent');
+    expect(answer.body.status).toBe('completed');
+  });
+
+  it('a body over 4 KiB is refused', async () => {
+    env = await startMock();
+    const { instanceId, token } = await env.connect();
+    const { jti } = await env.admin('provision-intent', {});
+    const padded = await complete(token, jti, {
+      instance_id: instanceId,
+      product_tenant_id: 'tenant-1',
+      result: 'created',
+      refusal_reason: 'x'.repeat(4096),
+    });
+    expect(padded.status).toBe(413);
   });
 });
 
@@ -517,6 +642,53 @@ describe('rows 6-10 and 16', () => {
     const malformed = await env.call('POST', '/v1/lookup', { token, body, headers: { 'ever-link-id': 'link-1' } });
     expect(malformed.body.errors[0]).toMatchObject({ path: '#Ever-Link-Id', code: 'invalid' });
     expect((await env.call('POST', '/v1/lookup', { token, body, headers: { 'ever-link-id': linkId } })).status).toBe(200);
+  });
+
+  it('a lookup body the platform refuses is hashes_invalid: count, form, repeats and unknown fields', async () => {
+    env = await startMock();
+    const { token, linkId } = await env.connect();
+    await env.admin('consent', { integration: 'counterparty_lookup' });
+    const lookup = (body) => env.call('POST', '/v1/lookup', { token, body, headers: { 'ever-link-id': linkId } });
+    const hex = (i) => i.toString(16).padStart(64, '0');
+    for (const body of [
+      { salt_version: 1, hashes: [] },
+      { salt_version: 1, hashes: Array.from({ length: 101 }, (_, i) => hex(i)) },
+      { salt_version: 1, hashes: ['C'.repeat(64)] },
+      { salt_version: 1, hashes: ['c'.repeat(63)] },
+      { salt_version: 1, hashes: [hex(1), hex(1)] },
+      { salt_version: 1, hashes: [hex(1)], unexpected_field: 'x' },
+    ])
+      expectProblem(expect, await lookup(body), 422, 'hashes_invalid');
+    expect((await lookup({ salt_version: 1, hashes: Array.from({ length: 100 }, (_, i) => hex(i)) })).status).toBe(200);
+  });
+
+  it('a usage report the platform refuses is validation_failed: count, meter, tenant, period', async () => {
+    env = await startMock();
+    const { token, linkId } = await env.connect();
+    await env.admin('consent', { integration: 'usage_reporting' });
+    let n = 0;
+    const report = (items) => {
+      n += 1;
+      return env.call('POST', '/v1/instances/me/usage', {
+        token,
+        body: { items },
+        headers: { 'idempotency-key': `usage-${n}`, 'ever-link-id': linkId },
+      });
+    };
+    const ok = { meter_key: 'employees.reported', quantity: 3, period: '2026-11' };
+    for (const [items, path] of [
+      [[], '/items'],
+      [Array.from({ length: 101 }, () => ok), '/items'],
+      [[{ ...ok, meter_key: 'members' }], '/items/0/meter_key'],
+      [[ok, { ...ok, product_tenant_id: 'another-tenant' }], '/items/1/product_tenant_id'],
+      [[{ ...ok, period: '2026-13' }], '/items/0/period'],
+      [[{ ...ok, period: '2099-01' }], '/items/0/period'],
+    ]) {
+      const r = await report(items);
+      expectProblem(expect, r, 422, 'validation_failed');
+      expect(r.body.errors[0].path).toBe(path);
+    }
+    expect((await report([ok, { ...ok, meter_key: 'stats.reports', period: '2026-11-02' }])).status).toBe(202);
   });
 
   it('disconnect: the next call is credential_revoked', async () => {
@@ -739,7 +911,7 @@ describe('the request record', () => {
   it('every documented row is routed', async () => {
     env = await startMock();
     const rows = new Set(env.mock.routes.map((r) => r.row));
-    for (let row = 1; row <= 35; row += 1) expect(rows.has(row), `row ${row}`).toBe(true);
+    for (let row = 1; row <= 38; row += 1) expect(rows.has(row), `row ${row}`).toBe(true);
     expect(readdirSync(join(REPO, 'tools/mock-platform/src/routes')).length).toBeGreaterThanOrEqual(12);
     expect(b64url(Buffer.from('x'))).toBe('eA');
   });

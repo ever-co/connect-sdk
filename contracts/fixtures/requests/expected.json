@@ -121,11 +121,6 @@
       "schema": "LookupRequest",
       "valid": true
     },
-    "lookup.invalid-too-many.json": {
-      "schema": "LookupRequest",
-      "valid": false,
-      "path": "/hashes"
-    },
     "lookup.invalid-extra-field.json": {
       "schema": "LookupRequest",
       "valid": false,
@@ -243,7 +238,7 @@
     "intent-complete.invalid-null-id.json": {
       "schema": "IntentComplete",
       "valid": false,
-      "path": "/product_org_id"
+      "path": "/product_tenant_id"
     },
     "intent-complete.invalid-extra-field.json": {
       "schema": "IntentComplete",
@@ -251,11 +246,11 @@
       "path": "/unexpected_field"
     },
     "install-status.json": {
-      "schema": "InstallStatus",
+      "schema": "InstallStatusReport",
       "valid": true
     },
     "install-status.invalid-extra-field.json": {
-      "schema": "InstallStatus",
+      "schema": "InstallStatusReport",
       "valid": false,
       "path": "/unexpected_field"
     },
@@ -342,11 +337,11 @@
       "path": "/unexpected_field"
     },
     "provider-grant-status.json": {
-      "schema": "ProviderGrantStatus",
+      "schema": "ProviderGrantStatusReport",
       "valid": true
     },
     "provider-grant-status.invalid-extra-field.json": {
-      "schema": "ProviderGrantStatus",
+      "schema": "ProviderGrantStatusReport",
       "valid": false,
       "path": "/email"
     }
