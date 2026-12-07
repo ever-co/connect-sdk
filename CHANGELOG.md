@@ -62,6 +62,9 @@ platform). Versions are released together.
 
 ### Changed
 
+- The npm packages are published from ever-co's own CI (the release workflow run in-cluster), which
+  has no GitHub OIDC identity: 1.0.0-rc.9 carries no npm provenance attestation (1.0.0-rc.8 does).
+  The workflow still attests provenance wherever it runs on GitHub-hosted Actions.
 - The contract follows Ever Platform's contract scope 1.8.0: the operation above, the
   `works_apps` integration (coming soon), Ever Rec among the products of `provisioning`, the
   fields an organization's own Apps carry, and two problem codes (`listing_changed`,

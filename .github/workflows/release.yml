@@ -255,19 +255,21 @@ jobs:
           esac
           # Provenance needs the workflow's OIDC identity, which only GitHub-hosted Actions gives. The
           # in-cluster runner (act, ever-co's CI since Actions was turned off there) has none, so it
-          # publishes with the NPM_TOKEN secret and no provenance.
-          provenance=()
+          # publishes with the NPM_TOKEN secret and no provenance. The packages' publishConfig asks
+          # for provenance, and npm lets only a command-line flag override publishConfig, so the
+          # flag is always given (pnpm passes it on to npm publish).
+          provenance=(--provenance=false)
           if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
             provenance=(--provenance)
           fi
           if [ -n "$NPM_TOKEN" ]; then
             export NODE_AUTH_TOKEN="$NPM_TOKEN"
-            if [ ${#provenance[@]} -gt 0 ]; then
+            if [ "${provenance[0]}" = "--provenance" ]; then
               echo "auth: the NPM_TOKEN secret; provenance from the workflow's OIDC identity"
             else
               echo "auth: the NPM_TOKEN secret; no OIDC identity on this runner, so no provenance"
             fi
-          elif [ ${#provenance[@]} -gt 0 ]; then
+          elif [ "${provenance[0]}" = "--provenance" ]; then
             echo "auth: npm trusted publishing (OIDC)"
           else
             echo "::error::no NPM_TOKEN secret and no OIDC identity: nothing to publish with"

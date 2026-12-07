@@ -20,8 +20,8 @@ place, in TypeScript and Rust:
 
 ## Install
 
-The TypeScript packages are on npm (release candidates under the `next` dist-tag, with npm
-provenance):
+The TypeScript packages are on npm (release candidates under the `next` dist-tag; up to 1.0.0-rc.8
+with npm provenance, which ever-co's own CI cannot attest since GitHub Actions was turned off there):
 
 ```sh
 npm install @ever-co/connect-sdk@next                     # the client and the verifier; pulls the contracts
