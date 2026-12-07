@@ -10,12 +10,12 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "1.0.0-rc.8"
+version = "1.0.0-rc.9"
 edition = "2024"
 rust-version = "1.98"
 license = "Apache-2.0"
 publish = false
-repository = "https://github.com/ever-co/ever-connect-sdk"
+repository = "https://github.com/ever-co/connect-sdk"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -43,7 +43,7 @@ jsonschema = { version = "0.58", default-features = false }
 
 # the signers and verifiers
 base64 = "0.22"
-ed25519-dalek = { version = "2", default-features = false, features = ["std", "zeroize"] }
+ed25519-dalek = { version = "3", default-features = false, features = ["alloc", "zeroize"] }
 getrandom = "0.3"
 # patterns of the contract schemas (one uses a lookahead)
 fancy-regex = { version = "0.19", default-features = false, features = ["std", "unicode"] }

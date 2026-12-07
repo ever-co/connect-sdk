@@ -48,7 +48,14 @@ export interface paths {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Device-first connect (instance asks for a code) */
+        /**
+         * Starts a device-first connect: the installation receives a device code to poll with and an
+         *     `EVC-` user code to show its operator. An owner or admin of an organization types the user code
+         *     on `verification_uri` (or opens `verification_uri_complete`) within `expires_in` seconds; the
+         *     installation polls `POST /v1/connect/token` every `interval` seconds meanwhile. The presented
+         *     key is parked with the code: only an assertion signed with it completes the connect. A key that
+         *     already holds a connection answers `422 public_jwk_invalid`.
+         */
         readonly post: operations["connectDevice"];
         readonly delete?: never;
         readonly options?: never;
@@ -113,8 +120,14 @@ export interface paths {
         readonly get?: never;
         readonly put?: never;
         /**
-         * Device-first poll for the instance token
-         * @description Poll at least every `interval` seconds. Pending approval answers `400 authorization_pending`; polling too fast `400 slow_down` (add 5 s); an expired code `400 expired_token`. On approval the assertion is verified against the parked key and the instance is created.
+         * Polls a device-first connect (RFC 8628 section 3.4, with an RFC 7523 assertion signed with the
+         *     key parked at `POST /v1/connect/device`: `iss = sub = <kid>`,
+         *     `aud = <api origin>/v1/connect/token`). Before the approval: `400 authorization_pending`;
+         *     sooner than the interval: `400 slow_down` (wait 5 s longer; the third in a row revokes the
+         *     code); an unknown, expired, revoked or used device code: `400 expired_token` (start over).
+         *     After the approval, the first poll signed with the parked key connects the installation
+         *     (`active`) and answers its first instance token; an assertion signed with another key answers
+         *     `409 key_mismatch` and connects nothing.
          */
         readonly post: operations["connectDeviceToken"];
         readonly delete?: never;
@@ -173,8 +186,10 @@ export interface paths {
         readonly get?: never;
         readonly put?: never;
         /**
-         * Instance reports the outcome of an `instance_plugin` install
-         * @description Only the instance the install targets may report; the product's own installer performs the install.
+         * An installation reports what it did with a plugin install it was asked for: `installing`,
+         *     `installed` (with its version), `failed` (with a detail token) or `removed`. Only the target
+         *     installation may report (any other gets `404`); a request it has not acknowledged yet counts
+         *     as delivered by the report itself. Reporting the state it is in again changes nothing.
          */
         readonly post: operations["instanceReportInstallStatus"];
         readonly delete?: never;
@@ -229,13 +244,7 @@ export interface paths {
         };
         readonly get?: never;
         readonly put?: never;
-        /**
-         * Report the payment customer of a linked product tenant (Ever-operated cloud only)
-         * @description Declared field: the product tenant's payment customer reference only.
-         *     Accepted only from `operator=ever` instances with integration
-         *     `billing_link` enabled (consent source `cloud_terms`) on that tenant
-         *     link; lets a cloud plan show as "Included in your plan".
-         */
+        /** Reports the payment customer of the linked product tenant (Ever-operated cloud only). */
         readonly post: operations["instanceCreateBillingLink"];
         readonly delete?: never;
         readonly options?: never;
@@ -482,14 +491,13 @@ export interface paths {
         readonly get?: never;
         readonly put?: never;
         /**
-         * Report the progress or result of a managed operation
-         * @description Status and size only: `accepted`, `running`, `succeeded` or `failed`,
-         *     the product version after an update, and an opaque reference and the
-         *     size of a backup; never file names, paths, URLs, log lines or backup
-         *     content. Natural key (operation, status): a replay of the current
-         *     status is a no-op; a transition the state machine does not allow
-         *     answers `409 illegal_transition`; an operation of another instance
-         *     answers `404`. Emits `ever.registry.managed_operation.state_changed`.
+         * Reports the progress or the result of a maintenance operation this installation was asked to
+         *     run. Status and size only: `accepted`, `running`, `succeeded` or `failed`, the product version
+         *     after an update, and an opaque reference and the size of a backup; never file names, paths,
+         *     URLs, log lines or backup content. Natural key (operation, status): a replay of the current
+         *     status is a no-op; a transition the state machine does not allow answers
+         *     `409 illegal_transition`; an operation of another installation answers `404`. Emits
+         *     `ever.registry.managed_operation.state_changed`.
          */
         readonly post: operations["instanceReportManagedOperationResult"];
         readonly delete?: never;
@@ -505,16 +513,18 @@ export interface paths {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** Reconciliation read of what the platform holds for this instance */
+        /**
+         * What the platform holds for this installation: rows it pushed and that have not ended, in id
+         *     order. Each page served confirms its rows, so a finished pass keeps them from being archived as
+         *     unseen. Send what is missing or older, delete what you no longer have.
+         */
         readonly get: operations["instanceListMirroredApps"];
         readonly put?: never;
         /**
-         * Push an App/Work mirror batch
-         * @description Only apps whose source organization is linked to an Ever organization
-         *     are accepted; others are `rejected` with `unlinked_org` and nothing is
-         *     stored. Per-item idempotency by `(external_id, external_version)`; no
-         *     `Idempotency-Key`. Each applied op emits `app.mirrored` or
-         *     `app_deployment.mirrored`.
+         * Pushes a mirror batch: one result per operation, in request order. An operation of an
+         *     organization that is not linked, or of a link `app_sync` is off for, is `rejected` and stores
+         *     nothing. A lower or equal `external_version` is `ignored_stale`. An upsert never changes what
+         *     the organization owns (`public_on_profile`, `listing_id`).
          */
         readonly post: operations["instanceMirrorApps"];
         readonly delete?: never;
@@ -538,7 +548,12 @@ export interface paths {
          *     after: poll `GET`.
          */
         readonly post: operations["instanceRequestOidcClient"];
-        readonly delete?: never;
+        /**
+         * Turns the installation's own Ever ID client off (`204`, also when there is none or it ended
+         *     already): `revoked`, the app deactivated shortly after; its person links stay. Ask again with
+         *     `POST` for a new secret.
+         */
+        readonly delete: operations["instanceDeleteOidcClient"];
         readonly options?: never;
         readonly head?: never;
         readonly patch?: never;
@@ -609,15 +624,8 @@ export interface paths {
             readonly cookie?: never;
         };
         /**
-         * Read a provider access grant addressed to this installation
-         * @description Outbound-call row 32; not in contract v1 (`contracts/openapi/v1-scope.json`).
-         *     The grant a provider
-         *     organization's owner or admin requested for one of its members on this
-         *     installation's linked organization. The invitee's `email` and `name`
-         *     travel only in this answer and only once the provider person accepted
-         *     the grant in app.ever.co (`person_accepted` or later); before that the
-         *     answer is `409 grant_not_accepted` and nothing about the person moves.
-         *     A grant of another installation answers `404`.
+         * A provider access grant addressed to this installation; the invitee's e-mail and name only
+         *     once the provider's person accepted (read now, never stored).
          */
         readonly get: operations["instanceGetProviderGrant"];
         readonly put?: never;
@@ -638,14 +646,8 @@ export interface paths {
         readonly get?: never;
         readonly put?: never;
         /**
-         * Report what the product did with a provider access grant
-         * @description Outbound-call row 32; not in contract v1 (`contracts/openapi/v1-scope.json`).
-         *     The product invited the provider's person through its own
-         *     invite and role path (`accepted`), or the grant ended on its side
-         *     (`declined`, `revoked`, `expired`). `product_user_ref` names the
-         *     product's own user, never a name or an address. A transition the grant
-         *     machine does not allow answers `409 illegal_transition`; a grant not
-         *     accepted by its person yet answers `409 grant_not_accepted`.
+         * What the installation did with a grant: invited the person (`accepted`, with its own user's
+         *     reference), or the grant ended on its side. Repeating the current state changes nothing.
          */
         readonly post: operations["instanceReportProviderGrantStatus"];
         readonly delete?: never;
@@ -741,14 +743,8 @@ export interface paths {
         readonly options?: never;
         readonly head?: never;
         /**
-         * Re-key an installation-wide link to one product organization
-         * @description For a product that gained organizations after its installation was
-         *     linked as a whole (Ever Traduora: the `*` link becomes the id of the
-         *     default organization every existing project moved to). Changes
-         *     `product_tenant_id` once; the tenant link id, its consents and its
-         *     entitlement documents stay. A replay with the same value is a no-op;
-         *     a link of another instance answers `404`; a link that is not the
-         *     installation-wide `*` link answers `409 illegal_transition`. Audited.
+         * Re-keys one of the installation's own `*` links to one product organization, once. A replay
+         *     with the same value answers the link unchanged.
          */
         readonly patch: operations["instanceRekeyTenantLink"];
         readonly trace?: never;
@@ -795,6 +791,28 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/v1/instances/me/tenant-links/{link}/memberships": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * The current members of the organization one of this installation's active tenant links
+         *     points at, named as its feed names them (Ever ID issuer and subject, the product user when a
+         *     person link names one, the role; never a person id or an e-mail). Read it after the feed
+         *     answers `410 resync_required`, then continue the feed from the `last_id` that answer carried.
+         */
+        readonly get: operations["instanceListLinkMemberships"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/v1/instances/me/usage": {
         readonly parameters: {
             readonly query?: never;
@@ -804,7 +822,10 @@ export interface paths {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Report consented meters */
+        /**
+         * Reports consented meters for the tenant link in `Ever-Link-Id`: counts only, and only the
+         *     meters an installation may report.
+         */
         readonly post: operations["instanceReportUsage"];
         readonly delete?: never;
         readonly options?: never;
@@ -900,22 +921,9 @@ export interface paths {
         readonly get?: never;
         readonly put?: never;
         /**
-         * Which of these hashed identifiers belong to discoverable organizations?
-         * @description Hashes are computed on the calling instance from the counterparty's VAT
-         *     number, registration number or e-mail with the published salt and
-         *     normalization. Only organizations that opted in (per identifier and at
-         *     organization level) are returned, with the intersection of the features
-         *     they advertise and the features they are entitled to. Unknown hashes are
-         *     simply absent; there is no negative list.
-         *
-         *     Instances need the integration `counterparty_lookup` enabled (else
-         *     `403 integration_disabled`); organization API keys need scope
-         *     `lookup:query`. Instance callers must send `Ever-Link-Id`: the caller
-         *     for limits and attribution is the tenant link (tenants of one
-         *     multi-tenant instance never share a bucket), or the API key. Limits
-         *     come from the organization's entitlement (`lookup.queries_per_min`,
-         *     default 60; `lookup.hashes_per_day`, default 6,000), at most 100 hashes
-         *     per query. Read-only: no `Idempotency-Key`; retries are safe.
+         * Asks which of up to 100 salted hashes belong to organizations that chose to be discoverable.
+         *     Only those are answered; an unknown hash is absent. Nothing asked is kept: a query leaves only a
+         *     rate-limit counter.
          */
         readonly post: operations["lookupCounterparties"];
         readonly delete?: never;
@@ -932,10 +940,9 @@ export interface paths {
             readonly cookie?: never;
         };
         /**
-         * Active salt versions and the normalization version
-         * @description The salt is public by design. A new version is added with
-         *     `active_from`; instances re-hash lazily; the previous version keeps
-         *     answering until `retire_after` (at least 180 days later).
+         * The published salts: every version that has not retired, the normalization version and where
+         *     the test vectors are. A salt is public by design: privacy comes from opt-in, the one-way hash,
+         *     the rate limits and keeping nothing a query sends.
          */
         readonly get: operations["getLookupSalt"];
         readonly put?: never;
@@ -1012,6 +1019,43 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/v1/orgs/{org}/apps": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * The organization's apps and Works, newest first (cursor pages), with their deployments
+         *     (members).
+         */
+        readonly get: operations["listOrganizationApps"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/v1/orgs/{org}/installs": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** The organization's installs (any member). */
+        readonly get: operations["listInstalls"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/v1/orgs/{org}/instances/{instance}/integrations/{key}": {
         readonly parameters: {
             readonly query?: never;
@@ -1024,20 +1068,28 @@ export interface paths {
          * Enables an integration on an installation with an explicit consent, or disables it. Enabling
          *     writes the consent record, the state and exactly one audit row in one transaction and tells
          *     the installation (`ever.consent.integration.enabled`). An installation-wide integration
-         *     (`instance_url`, `stats_link`, `ever_id_login`, `webhooks`) is changed only by the organization
+         *     (`instance_url`, `stats_link`, `ever_id_login`, `webhooks`, `managed_operations`) is changed only by the organization
          *     that connected a customer- or partner-operated installation, and waits for the operator's local
          *     accept (`state: pending_operator`); installations Ever operates have theirs set by Ever.
-         *     Disabling revokes the consent. Any plan may switch any integration off.
+         *     Disabling revokes the consent. Any plan may switch any integration off (and `works_apps` can
+         *     be switched off even where a deployment says plans may not: it is a delegation to act, and a
+         *     person can always withdraw it).
          * @description **Security (contract v1).** A person's app.ever.co session (`personSession`) or an Ever ID
          *     access token whose `azp` is a client of the Ever Platform project (`everIdToken`). A token must
          *     come from a sign-in at most 300 s old (`x-ever-fresh-auth-s`; else `403 step_up_required`); a
          *     session needs no fresh sign-in. A token a product, an installation or an App obtained (its
          *     `azp` is a product, `inst-*` or App client) is refused with `403 session_required` before the
-         *     handler runs: consenting from a product's own dialog with a product step-up token is not part
-         *     of contract v1, so a product sends its admin to app.ever.co with the signed link of
-         *     `GET /v1/instances/me/consent-url`. The caller is an owner or admin of the organization (`403
-         *     forbidden_role`), and an installation-wide integration is changed only by the organization that
-         *     connected the installation (`403 not_connection_owner`).
+         *     handler runs, with one exception (`everIdTokenProductUi`, the in-product consent path): a
+         *     step-up token (sign-in at most 300 s old) from the installation's **own** client
+         *     (`inst-<instance id>`, or an Ever Cloud product client configured for an installation Ever
+         *     operates of that product) may change that installation's integrations from the product's own
+         *     dialog, never `counterparty_discoverable`, `instance_url`
+         *     or `works_apps`; the consent records `consent_source = product_ui` and `evidence.ui =
+         *     product:<product>`. Any other product token answers `403 session_required`; otherwise a product
+         *     sends its admin to app.ever.co with the signed link of `GET /v1/instances/me/consent-url`. The
+         *     caller is an owner or admin of the organization (`403 forbidden_role`), and an
+         *     installation-wide integration is changed only by the organization that connected the
+         *     installation (`403 not_connection_owner`).
          *
          *     **Limits.** `Idempotency-Key` is required (a replay within 24 h answers the first result); the
          *     `person` rate class (1 200 requests a minute per person by default, `EVER_RATE_LIMIT_PERSON`;
@@ -1064,12 +1116,9 @@ export interface paths {
         readonly get?: never;
         readonly put?: never;
         /**
-         * Product callback after a consented hand-off (creates the tenant link)
-         * @description Called by the product with its instance token after the person signed
-         *     in with Ever ID in the product and confirmed. One-time per `jti`: a
-         *     repeat answers `200 {status: already_completed}` (idempotent by `jti`,
-         *     no `Idempotency-Key`). `result: refused` marks the step abandoned; the
-         *     person can retry, which mints a new intent.
+         * A product's answer after the person confirmed (or declined) a provision intent in it: the
+         *     registry then links the organization to the product's new tenant. One-time per intent; a
+         *     repeat by the same installation answers `already_completed`.
          */
         readonly post: operations["completeProvisionIntent"];
         readonly delete?: never;
@@ -1086,8 +1135,8 @@ export interface paths {
             readonly cookie?: never;
         };
         /**
-         * Does this e-mail domain belong to an organization with company sign-in?
-         * @description Answers only for verified domains with the `sso` purpose on organizations that enabled company sign-in. 60 requests per minute per IP. Never reveals anything for other domains.
+         * Whether an e-mail domain signs in with a company's own provider, and where. Public; the same
+         *     answer for every domain without an active Company sign-in.
          */
         readonly get: operations["discoverSso"];
         readonly put?: never;
@@ -1239,30 +1288,192 @@ export interface components {
          * @enum {string}
          */
         readonly AckResult: "deleted" | "anonymised" | "retained_legal" | "no_account" | "forwarded_to_controller" | "exported" | "failed";
+        /**
+         * @description An app or Work the organization owns: mirrored from the product that built it (the source of
+         *     truth; only `public_on_profile` and `listing_id` are edited here), or added by the organization
+         *     itself (`source_system: manual`), which then also owns its name, description, address and icon,
+         *     and says whether it is `live`.
+         */
+        readonly App: {
+            /**
+             * @description `none`, `ever` or `oss`.
+             * @example oss
+             */
+            readonly base_kind: string;
+            /** @description What it is based on (`ever:gauzy`, `oss:calcom/cal.diy`). */
+            readonly base_ref?: string | null;
+            /** @description Its deployments. */
+            readonly deployments: readonly components["schemas"]["AppDeployment"][];
+            /** @description The organization's own words about an App it added itself; `null` on a mirrored one. */
+            readonly description?: string | null;
+            /**
+             * @description The version of the icon of an App the organization added itself (32 hexadecimal
+             *     characters that change whenever the picture does); `null` when it has none, and on a
+             *     mirrored one. The picture itself is never part of an App's answer: it is served at
+             *     `GET /v1/apps/{app}/icon` (add `?v=<icon_version>` so the address changes with it).
+             * @example 9f86d081884c7d659a2feaa0c55ad015
+             */
+            readonly icon_version?: string | null;
+            /** @description The app. */
+            readonly id: string;
+            /** @description The marketplace install it came from, when its lineage names one. */
+            readonly install_id?: string | null;
+            /**
+             * @description `app` or `work`.
+             * @example app
+             */
+            readonly kind: string;
+            /** @description Its marketplace listing. */
+            readonly listing_id?: string | null;
+            /**
+             * Format: date-time
+             * @description When it was last mirrored.
+             */
+            readonly mirrored_at?: string | null;
+            /** @description Its name. */
+            readonly name: string;
+            /** @description The organization. */
+            readonly org_id: string;
+            /** @description Shown on the organization's profile. */
+            readonly public_on_profile: boolean;
+            /** @description Its slug in the source product. */
+            readonly slug: string;
+            /** @description The instance that mirrors it. */
+            readonly source_instance_id?: string | null;
+            /**
+             * @description The tenant link a mirrored app arrived under (an organization may link several workspaces
+             *     of one product: this says which one the app is of). The platform sets it from the link
+             *     the mirror was accepted under; `null` on an App the organization added itself, and once
+             *     that link is gone.
+             */
+            readonly source_link_id?: string | null;
+            /** @description Its id in the source product. */
+            readonly source_ref?: string | null;
+            /**
+             * @description `works`, `marketplace` or `manual`.
+             * @example works
+             */
+            readonly source_system: string;
+            /**
+             * Format: int64
+             * @description The source's version of it.
+             */
+            readonly source_version: number;
+            /**
+             * @description `draft`, `registered`, `building`, `live`, `paused`, `archived` or `deleted`. An App the
+             *     organization added itself is `registered` until the organization says it is `live`, and
+             *     `archived` once removed; only a `live` app is shown on the organization's public page.
+             * @example live
+             */
+            readonly status: string;
+            /**
+             * @description The `https` address of an App the organization added itself; `null` on a mirrored one
+             *     (its addresses are on its deployments).
+             */
+            readonly url?: string | null;
+            /** @description The source product's kind of Work (open vocabulary). */
+            readonly work_kind?: string | null;
+        };
+        /** @description One deployment of an app (open vocabulary: an unknown target is shown as reported). */
+        readonly AppDeployment: {
+            /** @description The app. */
+            readonly app_id: string;
+            /**
+             * @description `production` or `preview`.
+             * @example production
+             */
+            readonly environment: string;
+            /** @description The deployment. */
+            readonly id: string;
+            /** @description The connected instance it is, when it is one. */
+            readonly instance_id?: string | null;
+            /**
+             * @description `ever`, `customer` or `third_party`.
+             * @example ever
+             */
+            readonly managed_by: string;
+            /**
+             * Format: date-time
+             * @description When it was last observed.
+             */
+            readonly observed_at: string;
+            /** @description The provider. */
+            readonly provider?: string | null;
+            /** @description The deploy shape. */
+            readonly shape?: string | null;
+            /**
+             * @description `pending`, `ready`, `error`, `canceled`, `timeout` or `retired`.
+             * @example ready
+             */
+            readonly status: string;
+            /** @description Where it runs (`ever-works`, `vercel`, `k8s`, `your-cluster`, ...). */
+            readonly target: string;
+            /** @description Its public address, when it has one. */
+            readonly url?: string | null;
+        };
+        /** @description One page of apps. */
+        readonly AppPage: {
+            /** @description The apps on this page. */
+            readonly items: readonly components["schemas"]["App"][];
+            /** @description The cursor of the next page, `null` on the last one. */
+            readonly next_cursor?: string | null;
+        };
+        /** @description The link. The customer is not repeated. */
         readonly BillingLink: {
-            readonly created_at: components["schemas"]["Timestamp"];
-            readonly id: components["schemas"]["Ulid"];
-            readonly instance_id: components["schemas"]["Ulid"];
-            readonly org_id: string | null;
+            /**
+             * Format: date-time
+             * @description When it was made.
+             */
+            readonly created_at: string;
+            /** @description The billing link. */
+            readonly id: string;
+            /** @description The installation. */
+            readonly instance_id: string;
+            /** @description The organization of the tenant link. */
+            readonly org_id?: string | null;
+            /** @description The product tenant. */
             readonly product_tenant_id: string;
         };
-        /** @description Reported by an Ever-operated instance under integration `billing_link` (declared field `tenant.stripeCustomerId` only). */
+        /** @description What the installation reports: the declared field only. */
         readonly BillingLinkCreate: {
+            /** @description The provider customer (`cus_…`). */
             readonly customer_ref: string;
+            /** @description The product tenant: the tenant of the link in `Ever-Link-Id`. */
             readonly product_tenant_id: string;
         };
-        readonly Compat: {
-            readonly product: components["schemas"]["ProductCode"];
-            /** @description semver range. */
-            readonly version_range: string;
+        /** @description URLs the product reports. */
+        readonly CompletionUrls: {
+            /** @description The product's API. */
+            readonly api?: string | null;
+            /** @description The product's web app. */
+            readonly app?: string | null;
         };
-        /** @description Connect code `EVC-XXXX-XXXX-XXXX` (Crockford base32, no I L O U; case-insensitive on input). */
-        readonly ConnectCodeValue: string;
         /**
          * @description The kind of deployment an installation is.
          * @enum {string}
          */
-        readonly ConnectKind: "cloud" | "self_hosted" | "works_app";
+        readonly ConnectKind: "cloud" | "self_hosted" | "works_app" | "app";
+        /**
+         * @description A connect key as a public JWK (RFC 8037): the public half of the Ed25519 key pair an installation
+         *     generates. A private key (`d`) is refused. The platform assigns the key id: a `kid` sent here is
+         *     ignored, and the answer names the one to use.
+         */
+        readonly ConnectPublicJwk: {
+            /**
+             * @description `Ed25519`.
+             * @example Ed25519
+             */
+            readonly crv: string;
+            /** @description Ignored: the platform assigns the key id. */
+            readonly kid?: string | null;
+            /**
+             * @description `OKP`.
+             * @example OKP
+             */
+            readonly kty: string;
+            /** @description base64url (no padding) of the 32 public-key bytes. */
+            readonly x: string;
+        };
         /** @description The consent part of `IntegrationPut`. */
         readonly ConsentInput: {
             /** @description The explicit confirmation (`true`). */
@@ -1454,56 +1665,117 @@ export interface components {
             /** @description The cursor of the next page, `null` on the last. */
             readonly next_cursor?: string | null;
         };
-        /** @description Device-first connect; the instance shows the user code and polls for the token. */
+        /**
+         * @description Device-first connect: the installation asks for a code with its own Ed25519 connect
+         *     key, shows the `user_code` to its operator, and polls `POST /v1/connect/token` until an owner
+         *     or admin of an organization approves the code on app.ever.co `/connect`. The key is parked
+         *     with the code: only an assertion signed with it completes the connect. The body carries no
+         *     address or any other field outside this schema.
+         */
         readonly DeviceRequest: {
-            readonly install_source: components["schemas"]["InstallSource"];
             /**
-             * @default self_hosted
-             * @enum {string}
+             * @description Where it was installed from, read from its environment (`self-hosted`, `ever.sh`,
+             *     `partner:<slug>`, ...); never inferred.
+             * @example self-hosted
              */
-            readonly kind: "cloud" | "self_hosted" | "works_app";
-            readonly product: components["schemas"]["ProductCode"];
-            readonly public_jwk: components["schemas"]["Jwk"];
-            readonly serves_products?: readonly components["schemas"]["ProductCode"][];
-            readonly version: components["schemas"]["SemVer"];
+            readonly install_source: string;
+            readonly kind?: null | components["schemas"]["ConnectKind"];
+            /**
+             * @description The product the installation runs.
+             * @example gauzy
+             */
+            readonly product: string;
+            /**
+             * @description Its connect key: an Ed25519 public JWK (`kty: OKP`, `crv: Ed25519`, `x`); the platform
+             *     assigns its `kid`.
+             */
+            readonly public_jwk: components["schemas"]["ConnectPublicJwk"];
+            /** @description The products it serves besides its own (at most five). */
+            readonly serves_products?: readonly string[] | null;
+            /**
+             * @description Its version (`major.minor.patch[-suffix]`).
+             * @example 96.1.0
+             */
+            readonly version: string;
         };
+        /** @description A device code and the code to show (RFC 8628 section 3.2). `Cache-Control: no-store`. */
         readonly DeviceResponse: {
-            /** @description 32 random bytes, base64url; held by the instance only. */
+            /** @description 32 random bytes, base64url: held by the installation only, sent with every poll. */
             readonly device_code: string;
-            /** @constant */
-            readonly expires_in: 900;
-            /** @default 5 */
-            readonly interval: number;
-            readonly user_code: components["schemas"]["ConnectCodeValue"];
             /**
-             * Format: uri
-             * @constant
+             * Format: int64
+             * @description Seconds until the codes stop working.
+             * @example 900
              */
-            readonly verification_uri: "https://app.ever.co/connect";
-            /** Format: uri */
+            readonly expires_in: number;
+            /**
+             * Format: int64
+             * @description The least number of seconds between two polls.
+             * @example 5
+             */
+            readonly interval: number;
+            /**
+             * @description The key id the platform assigned to the parked key: the `iss`, `sub` and `kid` of the
+             *     poll's assertion, and the instance's `kid` once it is connected.
+             */
+            readonly kid: string;
+            /**
+             * @description `EVC-XXXX-XXXX-XXXX`: what the installation shows its operator, typed by an owner or
+             *     admin on the verification page.
+             */
+            readonly user_code: string;
+            /**
+             * @description The verification page (the portal's `/connect`).
+             * @example https://app.ever.co/connect
+             */
+            readonly verification_uri: string;
+            /** @description The verification page with the code filled in (`?user_code=`). */
             readonly verification_uri_complete: string;
         };
+        /**
+         * @description One poll of the device-first connect (RFC 8628 section 3.4 with an RFC 7523 assertion): the
+         *     device code and an assertion signed with the parked connect key, `iss = sub = <kid>` (the key
+         *     id the platform assigns, the same as `kid` in the answer), `aud = <api origin>/v1/connect/token`,
+         *     `device_code_hash` = base64url (no padding) of the SHA-256 of this device code, a random `jti`
+         *     (used once), `iat`, and `exp` at most 300 s after `iat`. Sign a fresh assertion for every poll.
+         */
         readonly DeviceTokenRequest: {
-            /** @description RFC 7523 assertion signed by the key presented at `POST /v1/connect/device`. */
+            /** @description The signed assertion. */
             readonly client_assertion: string;
+            /** @description The device code `POST /v1/connect/device` answered. */
             readonly device_code: string;
         };
-        readonly DeviceTokenResponse: components["schemas"]["TokenResponse"] & {
-            /** Format: uri */
+        /** @description The connected installation, its first token and where it calls next. */
+        readonly DeviceTokenResponse: {
+            /** @description `evit_...`: opaque, one hour; keep it in memory only. */
+            readonly access_token: string;
+            /** @description The entitlement document. */
             readonly entitlement_endpoint: string;
-            /** Format: uri */
+            /**
+             * Format: int64
+             * @description Seconds the token lives.
+             * @example 3600
+             */
+            readonly expires_in: number;
+            /** @description The event feed. */
             readonly feed_endpoint: string;
-            readonly instance_id: components["schemas"]["Ulid"];
-            readonly keys?: components["schemas"]["KeyManifest"];
+            /** @description The instance id: the `iss` and `sub` of its assertions from now on. */
+            readonly instance_id: string;
+            /** @description The key manifest as `/.well-known/ever-keys.json` serves it. */
+            readonly keys?: Record<string, never> | null;
+            /** @description The key id of its connect key (the assertion's `kid`). */
             readonly kid: string;
-            /** @enum {string} */
-            readonly status: "active" | "pending_approval";
+            readonly link?: null | components["schemas"]["LinkedTenant"];
+            /** @description `active`. */
+            readonly status: string;
+            /** @description `POST` an instance assertion here for the next tokens. */
+            readonly token_endpoint: string;
+            /**
+             * @description `Bearer`.
+             * @example Bearer
+             */
+            readonly token_type: string;
         };
-        /**
-         * @description Additive vocabulary of what a discoverable organization advertises to counterparties.
-         * @enum {string}
-         */
-        readonly DiscoverableFeature: "pay" | "invoice_exchange" | "listings";
         /** @description Empty JSON object body. */
         readonly Empty: Record<string, never>;
         /** @description The owner of an endpoint, as the API shows it. */
@@ -1535,7 +1807,7 @@ export interface components {
          *     unknown code by its HTTP status.
          * @enum {string}
          */
-        readonly ErrorCode: "validation_failed" | "not_found" | "unauthorized" | "forbidden_role" | "forbidden_scope" | "ambiguous_credentials" | "credential_revoked" | "instance_disconnected" | "instance_pending_approval" | "not_connection_owner" | "integration_disabled" | "integration_revoked" | "subject_unknown" | "link_not_found" | "oidc_client_exists" | "redirect_uri_invalid" | "denied_by_policy" | "integration_not_available" | "entitlement_required" | "tier_required" | "limit_exceeded" | "rate_limited" | "idempotency_mismatch" | "idempotency_in_progress" | "stale_version" | "module_disabled" | "handle_taken" | "handle_reserved" | "handle_retired" | "handle_invalid" | "handle_held" | "handle_held_by_you" | "code_invalid" | "code_expired" | "product_mismatch" | "product_not_supported" | "key_mismatch" | "signature_invalid" | "unlinked_org" | "schema_violation" | "mirror_owned_field" | "illegal_transition" | "already_exists" | "already_completed" | "legal_basis_required" | "receipt_final" | "billing_active" | "sso_required" | "reauth_required" | "session_required" | "step_up_required" | "session_bound" | "authorization_pending" | "slow_down" | "expired_token" | "already_connected" | "already_linked" | "already_claimed" | "claim_locked" | "invalid_client" | "public_jwk_invalid" | "identifier_claimed" | "salt_version_unknown" | "salt_version_retired" | "hashes_invalid" | "lookup_key_required" | "required_component" | "resync_required" | "last_owner" | "last_auth_method" | "instances_linked" | "install_in_progress" | "slug_reserved" | "checklist_incomplete" | "scope_version_outdated" | "method_not_allowed" | "payload_too_large" | "unsupported_media_type" | "gone" | "unavailable" | "upstream" | "database_absent" | "database_unreachable" | "topic_private" | "realtime_disabled" | "topic_forbidden" | "topic_invalid" | "realtime_busy" | "too_many_streams" | "keys_unavailable" | "internal_error";
+        readonly ErrorCode: "validation_failed" | "not_found" | "unauthorized" | "forbidden_role" | "forbidden_scope" | "ambiguous_credentials" | "credential_revoked" | "instance_disconnected" | "instance_pending_approval" | "not_connection_owner" | "integration_disabled" | "integration_revoked" | "subject_unknown" | "link_not_found" | "oidc_client_exists" | "redirect_uri_invalid" | "denied_by_policy" | "integration_not_available" | "entitlement_required" | "publishing_unavailable" | "section_not_available" | "tier_required" | "limit_exceeded" | "rate_limited" | "idempotency_mismatch" | "idempotency_in_progress" | "stale_version" | "module_disabled" | "handle_taken" | "totp_required" | "totp_invalid" | "totp_locked" | "totp_already_enrolled" | "notice_period_running" | "handle_reserved" | "handle_retired" | "handle_invalid" | "handle_held" | "domain_denied" | "domain_taken" | "handle_held_by_you" | "hold_expired" | "hold_renewals_exhausted" | "claimant_has_handle" | "release_forbidden" | "code_invalid" | "code_expired" | "code_already_revealed" | "origin_not_allowed" | "product_mismatch" | "product_not_supported" | "product_not_provisionable" | "job_in_progress" | "not_job_owner" | "tier_not_available" | "checkout_email_mismatch" | "intent_expired" | "intent_consumed" | "key_mismatch" | "signature_invalid" | "unlinked_org" | "schema_violation" | "mirror_owned_field" | "illegal_transition" | "already_exists" | "already_completed" | "legal_basis_required" | "receipt_final" | "billing_active" | "sso_required" | "sso_bound" | "domain_not_verified" | "saml_unsupported" | "sso_already_enabled" | "sso_decommissioning" | "sso_test_required" | "sso_not_enabled" | "link_conflict" | "grant_not_accepted" | "reauth_required" | "session_required" | "step_up_required" | "session_bound" | "authorization_pending" | "slow_down" | "expired_token" | "already_connected" | "already_linked" | "already_claimed" | "claim_locked" | "invalid_client" | "public_jwk_invalid" | "identifier_claimed" | "salt_version_unknown" | "salt_version_retired" | "hashes_invalid" | "lookup_key_required" | "required_component" | "resync_required" | "last_owner" | "last_auth_method" | "instances_linked" | "install_in_progress" | "slug_reserved" | "checklist_incomplete" | "scope_version_outdated" | "consent_required" | "method_not_allowed" | "payload_too_large" | "unsupported_media_type" | "gone" | "unavailable" | "upstream" | "database_absent" | "database_unreachable" | "topic_private" | "realtime_disabled" | "topic_forbidden" | "topic_invalid" | "realtime_busy" | "too_many_streams" | "keys_unavailable" | "start_disabled" | "turnstile_failed" | "invalid_request" | "file_rejected" | "listing_changed" | "licence_check_required" | "internal_error";
         /**
          * @description One event on a webhook, the installation feed or SSE. Payloads carry identifiers and status
          *     only, never records; delivery is at-least-once: dedupe on `id`.
@@ -1616,14 +1888,6 @@ export interface components {
              */
             readonly path: string;
         };
-        /**
-         * @description Organization handle as shown at `ever.co/<handle>`. Lowercase ASCII,
-         *     letter first, 3-30 characters, single hyphens only, no leading, trailing
-         *     or double hyphen. Handles belong to organizations only.
-         * @example acme
-         * @example acme-ltd
-         */
-        readonly Handle: string;
         /** @description The answer to a heartbeat. */
         readonly HeartbeatAck: {
             /** @description Compact hints; the feed carries the full events. */
@@ -1730,43 +1994,74 @@ export interface components {
             /** @description The Ever ID subject. */
             readonly subject: string;
         };
-        /** @description The install fact, not the mechanics; `next_action_url` tells the caller where to continue (deep link, checkout, product admin). */
-        readonly Install: {
-            readonly created_at: components["schemas"]["Timestamp"];
-            readonly edition_id?: string | null;
-            readonly external_ref?: string | null;
-            readonly id: components["schemas"]["Ulid"];
-            readonly instance_id?: string | null;
-            readonly listing?: components["schemas"]["ListingCard"];
-            readonly listing_id: components["schemas"]["Ulid"];
-            readonly mechanism: components["schemas"]["InstallMechanism"];
-            /** Format: uri */
-            readonly next_action_url?: string | null;
-            readonly org_id: components["schemas"]["Ulid"];
-            readonly requested_by_person_id?: components["schemas"]["Ulid"];
-            /**
-             * @description Same vocabulary as `p_listings.install.state` and the event `install_state`: `cancelled` = stopped before it was installed (`requested | pending_payment | installing`), `removed` = removed after `installed | delivered`.
-             * @enum {string}
-             */
-            readonly state: "requested" | "pending_payment" | "installing" | "installed" | "delivered" | "failed" | "removed" | "cancelled";
-            readonly tenant_link_id?: string | null;
-            readonly updated_at?: components["schemas"]["Timestamp"];
+        /** @description The organization's installs. */
+        readonly InstallList: {
+            /** @description Newest first, at most 500. */
+            readonly items: readonly components["schemas"]["InstallView"][];
         };
-        /** @enum {string} */
-        readonly InstallMechanism: "works_blueprint" | "provision_product" | "instance_plugin" | "external_link" | "partner_referral";
-        /**
-         * @description How the instance was installed; set only through the template's environment, never by fingerprinting.
-         * @example self-hosted
-         * @example ever.sh
-         * @example partner:railway
-         */
-        readonly InstallSource: string;
-        /** @description Reported by the instance that performed an `instance_plugin` install. */
-        readonly InstallStatus: {
-            readonly detail?: string;
-            readonly external_ref?: string;
-            /** @enum {string} */
-            readonly state: "installing" | "installed" | "failed" | "removed";
+        /** @description `POST /v1/installs/{install}/status`: what the installation did with a plugin install. */
+        readonly InstallStatusReport: {
+            /**
+             * @description Why it failed: `checksum_mismatch`, `incompatible_version`, `installer_disabled`,
+             *     `permission_denied` or `unknown`, optionally followed by a short note (at most 500
+             *     characters in all; only the token is kept).
+             */
+            readonly detail?: string | null;
+            /** @description The installation's own reference to the installed plugin (at most 128 characters). */
+            readonly external_ref?: string | null;
+            /** @description `installing`, `installed`, `failed` or `removed`. */
+            readonly state: string;
+            /** @description The version installed (1 to 64 characters). */
+            readonly version?: string | null;
+        };
+        /** @description The answer to an installation: its own install's state, nothing of the organization. */
+        readonly InstallStatusView: {
+            /** @description The install. */
+            readonly id: string;
+            /** @description Where it stands. */
+            readonly state: string;
+        };
+        /** @description An install as the organization sees it. */
+        readonly InstallView: {
+            /**
+             * Format: date-time
+             * @description When it was asked for.
+             */
+            readonly created_at: string;
+            /**
+             * Format: date-time
+             * @description When it was handed over.
+             */
+            readonly delivered_at?: string | null;
+            /**
+             * @description Why a failed install failed: `checksum_mismatch`, `incompatible_version`,
+             *     `installer_disabled`, `permission_denied` or `unknown`.
+             */
+            readonly detail_code?: string | null;
+            /** @description The edition, when one was chosen. */
+            readonly edition_key?: string | null;
+            /** @description That edition's name. */
+            readonly edition_name?: string | null;
+            /** @description The install. */
+            readonly id: string;
+            /** @description The version the target installed, when it said. */
+            readonly installed_version?: string | null;
+            /** @description The installation it goes to (`instance_plugin`). */
+            readonly instance_id?: string | null;
+            /** @description The listing. */
+            readonly listing_id: string;
+            /** @description The listing's slug (with the type, its page: `/<type>s/<slug>` on the catalogue). */
+            readonly listing_slug: string;
+            /** @description The listing's title as published (its working title while it has none). */
+            readonly listing_title: string;
+            /** @description The listing's type (`app`, ...). */
+            readonly listing_type: string;
+            /** @description `external_link`, ... (chosen from the listing). */
+            readonly mechanism: string;
+            /** @description Where the person goes next (the vendor's site for an external link). */
+            readonly next_action_url?: string | null;
+            /** @description Where it stands. */
+            readonly state: string;
         };
         /**
          * @description A connected instance as an organization sees it. Instances are outbound-only: no address is
@@ -1927,6 +2222,24 @@ export interface components {
              */
             readonly rotated_at?: string | null;
         };
+        /** @description The grant as the installation reads it: the invitee only once the person accepted. */
+        readonly InstanceProviderGrant: {
+            /** @description The invitee's e-mail (read now, never stored). */
+            readonly email?: string | null;
+            /**
+             * Format: date-time
+             * @description When it ends.
+             */
+            readonly expires_at: string;
+            /** @description The grant. */
+            readonly grant_id: string;
+            /** @description The invitee's name (read now, never stored). */
+            readonly name?: string | null;
+            /** @description The product role. */
+            readonly role: string;
+            /** @description `person_accepted`, `accepted`, `declined`, `revoked` or `expired`. */
+            readonly status: string;
+        };
         /** @description What an instance sees about itself. */
         readonly InstanceSelf: {
             /** @description The instance. */
@@ -2022,61 +2335,39 @@ export interface components {
              */
             readonly state: string;
         };
-        /** @description Callback from the product after a consented hand-off completed its part of the provisioning intent. Idempotent by `jti`. */
+        /** @description A product's answer to a provision intent. */
         readonly IntentComplete: {
-            readonly instance_id: components["schemas"]["Ulid"];
-            readonly product_org_id?: string;
+            /** @description The installation answering (the token's own). */
+            readonly instance_id: string;
+            /** @description The product's organization. */
+            readonly product_org_id?: string | null;
+            /** @description The product's tenant (`none` with `refused`). */
             readonly product_tenant_id: string;
-            readonly product_user_ref?: string;
-            readonly refusal_reason?: string;
-            /** @enum {string} */
-            readonly result: "created" | "already_linked" | "refused";
-            readonly urls?: {
-                /** Format: uri */
-                readonly api?: string;
-                /** Format: uri */
-                readonly app?: string;
-            };
-        };
-        readonly IntentCompleteResponse: {
-            readonly job_id?: string | null;
-            /** @enum {string} */
-            readonly status: "completed" | "already_completed";
-            readonly tenant_link_id?: string | null;
-        };
-        /** @description Ed25519 public key in JWK form. */
-        readonly Jwk: {
-            /** @constant */
-            readonly alg?: "EdDSA";
-            /** @constant */
-            readonly crv: "Ed25519";
-            /** @description Key id. For instance keys `kid = base64url(sha256(pub)[0:8])`. */
-            readonly kid?: string;
-            /** @constant */
-            readonly kty: "OKP";
-            /** @constant */
-            readonly use?: "sig";
-            /** @description base64url-encoded 32-byte public key. */
-            readonly x: string;
-        };
-        /**
-         * @description `GET /.well-known/ever-keys.json`. A JWKS of Ed25519 keys wrapped in a
-         *     manifest signed by the long-lived root key that every SDK release pins.
-         *     Verifiers trust an `entitlement`, `assertion` or `intent` key only through
-         *     a valid manifest. Keys rotate every 90 days with a 30-day overlap.
-         */
-        readonly KeyManifest: {
-            readonly keys: readonly components["schemas"]["ManifestKey"][];
+            /** @description The product user that owns the tenant (opaque). */
+            readonly product_user_ref?: string | null;
             /**
-             * @description Compact JWS signed by a pinned root key. Header
-             *     `{"alg":"EdDSA","kid":"<root kid>","typ":"ever-key-manifest+jwt"}`;
-             *     payload `{"iss":"https://api.ever.co","iat":<unix s>,"exp":<iat + 30 d>,
-             *     "keys_sha256":"<hex sha256 of the RFC 8785 canonical keys array>",
-             *     "root_kid":"<root kid>"}` (see the entitlement document format).
-             *     Validity is the payload's `iat`/`exp`; there are no separate
-             *     timestamps in the response.
+             * @description Why it refused: a machine token (`^[a-z0-9_]{1,64}$`, `user_declined`); anything else is
+             *     not kept (a step's error holds no free text).
              */
-            readonly manifest: string;
+            readonly refusal_reason?: string | null;
+            /**
+             * @description `created`, `already_linked` or `refused`.
+             * @example created
+             */
+            readonly result: string;
+            readonly urls?: null | components["schemas"]["CompletionUrls"];
+        };
+        /** @description The callback's answer. */
+        readonly IntentCompleteResponse: {
+            /** @description The job. */
+            readonly job_id?: string | null;
+            /**
+             * @description `completed` or `already_completed`.
+             * @example completed
+             */
+            readonly status: string;
+            /** @description The tenant link written (the first, when Ever Teams came too). */
+            readonly tenant_link_id?: string | null;
         };
         /** @description The body of `GET /.well-known/ever-keys.json`. */
         readonly KeyManifestBody: {
@@ -2104,7 +2395,7 @@ export interface components {
             /** @description The proof signed with the new key (the installation holds the key it installs). */
             readonly new_key_proof: string;
             /** @description The new Ed25519 public JWK (no installation may hold it yet, or have held it). */
-            readonly public_jwk: Record<string, never>;
+            readonly public_jwk: components["schemas"]["ConnectPublicJwk"];
         };
         /** @description A rotated key. */
         readonly KeyRotated: {
@@ -2149,6 +2440,12 @@ export interface components {
              * @description When it was made.
              */
             readonly linked_at: string;
+            /**
+             * @description That organization's handle (`ever.co/<handle>`) as it stands now; `null` for an
+             *     organization that holds none.
+             * @example acme
+             */
+            readonly org_handle?: string | null;
             /** @description The organization it links to. */
             readonly org_id: string;
             /** @description The product. */
@@ -2160,24 +2457,47 @@ export interface components {
             /** @description `active`, `suspended`, `orphaned` or `unlinked`. */
             readonly state: string;
         };
-        /** @description Public card projection produced by the type plugin. */
-        readonly ListingCard: {
-            readonly categories?: readonly string[];
-            readonly compat?: readonly components["schemas"]["Compat"][];
-            readonly from_price?: components["schemas"]["Money"];
-            /** Format: uri */
-            readonly icon_url?: string | null;
-            readonly id: components["schemas"]["Ulid"];
-            readonly pricing_models?: readonly components["schemas"]["PricingModel"][];
-            /** Format: date-time */
-            readonly published_at?: string | null;
-            /** @description Passed review (shown as a "Verified" badge). */
-            readonly reviewed?: boolean;
-            readonly slug: string;
-            readonly summary: string;
-            readonly title: string;
-            readonly type: string;
-            readonly vendor: components["schemas"]["Vendor"];
+        /**
+         * @description One member of the organization, named as the installation's feed names them: the Ever ID the
+         *     product sees at sign-in, the product's own user when a person link names one, and the role.
+         *     Never a person id or an e-mail.
+         */
+        readonly LinkMembership: {
+            /**
+             * @description The Ever ID issuer.
+             * @example https://auth.ever.co
+             */
+            readonly identity_issuer: string;
+            /** @description The Ever ID subject. */
+            readonly identity_subject: string;
+            /**
+             * @description The product's own user, when a person link of this installation names one (omitted
+             *     otherwise).
+             */
+            readonly product_user_ref?: string | null;
+            /** @description The Ever role. */
+            readonly role: components["schemas"]["OrgRole"];
+        };
+        /** @description One page of the members of the organization a tenant link points at. */
+        readonly LinkMembershipPage: {
+            /**
+             * @description The members on this page (a page may hold fewer than `limit`: keep reading while
+             *     `next_cursor` is set).
+             */
+            readonly items: readonly components["schemas"]["LinkMembership"][];
+            /** @description The cursor of the next page, `null` on the last one. */
+            readonly next_cursor?: string | null;
+            /** @description The link. */
+            readonly tenant_link_id: string;
+        };
+        /** @description One organization that matched. */
+        readonly LookupMatch: {
+            /** @description What the organization advertises that its plan grants now. */
+            readonly features: readonly string[];
+            /** @description The organization's handle: the only human-readable field an answer holds. */
+            readonly handle: string;
+            /** @description The hash asked about. */
+            readonly hash: string;
         };
         /** @description One input that cannot be checked (never hashed, never sent). */
         readonly LookupRefused: {
@@ -2190,18 +2510,24 @@ export interface components {
             /** @description `empty`, `no_country`, `no_at_sign` or `bad_domain`. */
             readonly reason: string;
         };
-        /** @description `hash = hex_lower(sha256(salt_bytes || ":" || kind || ":" || utf8(normalized)))`. Up to 100 hashes per query. */
+        /** @description The request. */
         readonly LookupRequest: {
+            /** @description 1 to 100 unique hashes, 64 lowercase hex characters each. */
             readonly hashes: readonly string[];
+            /**
+             * Format: int64
+             * @description The salt version the hashes were made with.
+             */
             readonly salt_version: number;
         };
-        /** @description Unknown hashes are absent (no negative list). `features` is the intersection of what the organization advertises and what it is entitled to. */
+        /** @description The answer. Unknown hashes are absent: there is no negative list. */
         readonly LookupResponse: {
-            readonly matches: readonly {
-                readonly features: readonly components["schemas"]["DiscoverableFeature"][];
-                readonly handle: components["schemas"]["Handle"];
-                readonly hash: string;
-            }[];
+            /** @description The matches. */
+            readonly matches: readonly components["schemas"]["LookupMatch"][];
+            /**
+             * Format: int64
+             * @description The salt version asked about.
+             */
             readonly salt_version: number;
         };
         /** @description The published vectors. */
@@ -2244,31 +2570,36 @@ export interface components {
             readonly salt_version: number;
         };
         /**
-         * @description What the instance reports for one operation. Status and size only; never file names, paths, URLs, log lines or backup content.
-         * @example {
-         *       "status": "succeeded",
-         *       "artefact_ref": "bk-20261102-0100",
-         *       "size_bytes": 734003200
-         *     }
+         * @description What the instance reports for one operation. Status and size only; never file names, paths,
+         *     URLs, log lines or backup content.
          */
         readonly ManagedOperationResult: {
-            /** @description Opaque reference of the backup in the customer's own storage. */
+            /**
+             * @description Opaque reference of the backup in the customer's own storage.
+             * @example bk-20261102-0100
+             */
             readonly artefact_ref?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The size of a backup or a health report, in bytes.
+             * @example 734003200
+             */
             readonly size_bytes?: number;
-            /** @enum {string} */
-            readonly status: "accepted" | "running" | "succeeded" | "failed";
-            readonly version?: components["schemas"]["SemVer"];
+            /** @description Where the operation stands. */
+            readonly status: components["schemas"]["ManagedResultStatus"];
+            /**
+             * @description The product version after an update.
+             * @example 0.751.0
+             */
+            readonly version?: string;
         };
-        readonly ManifestKey: components["schemas"]["Jwk"] & {
-            /** @enum {string} */
-            readonly ever_purpose: "assertion" | "intent" | "entitlement";
-            /** Format: date-time */
-            readonly not_after?: string | null;
-            readonly not_before?: components["schemas"]["Timestamp"];
-            /** @enum {string} */
-            readonly state: "active" | "previous";
-        };
+        /** @description `POST …/managed-operations/{operation}/result`'s answer: recorded. */
+        readonly ManagedResultRecorded: Record<string, never>;
+        /**
+         * @description What an installation reports about an operation.
+         * @enum {string}
+         */
+        readonly ManagedResultStatus: "accepted" | "running" | "succeeded" | "failed";
         /** @description One key of the published key set. */
         readonly ManifestKeyBody: {
             /** @description `EdDSA`. */
@@ -2306,93 +2637,163 @@ export interface components {
             readonly tenant_link_id: string;
         };
         /**
-         * @description The meter key set of the `ever.entitlement.v1` document. Credit balances are not meters; they are read from the ledger (`GET /v1/orgs/{org}/credits`).
-         * @enum {string}
+         * @description An app's fields. Repository addresses (`source_repos`) and repository names inside `lineage`
+         *     are accepted and never stored.
          */
-        readonly MeterKey: "instances.connected" | "listings.published" | "members" | "apps.registered" | "webhooks.endpoints" | "api.requests" | "lookup.queries" | "lookup.hashes" | "employees.reported" | "stats.reports";
         readonly MirrorAppData: {
-            /** @enum {string} */
-            readonly base_kind: "none" | "ever" | "oss";
+            /** @description `none`, `ever` or `oss`. */
+            readonly base_kind: string;
+            /** @description What it is based on (`ever:gauzy`, `oss:calcom/cal.diy`). */
             readonly base_ref?: string | null;
-            /** @enum {string} */
-            readonly kind: "app" | "work";
-            readonly lineage?: Record<string, never>;
+            /** @description `app` or `work`. */
+            readonly kind: string;
+            /**
+             * @description How it started: only `blueprint.id`, `blueprint.version`, `relation`, `provisioned_by`,
+             *     `app_spec_source` and `install_id` are stored.
+             */
+            readonly lineage?: Record<string, never> | null;
+            /** @description The display name, at most 200 characters. */
             readonly name: string;
-            readonly product_org_id?: string;
+            /** @description The product organization the app belongs to, when the product has them. */
+            readonly product_org_id?: string | null;
+            /** @description The product tenant the app belongs to. */
             readonly product_tenant_id: string;
+            /** @description The product's slug, at most 128 characters. */
             readonly slug: string;
-            readonly source_repos?: readonly {
-                readonly role?: string;
-                /** Format: uri */
-                readonly url?: string;
-            }[];
-            /** @enum {string} */
-            readonly status: "draft" | "registered" | "building" | "live" | "paused" | "archived" | "deleted";
+            /** @description Accepted, never stored. */
+            readonly source_repos?: readonly Record<string, never>[] | null;
+            /**
+             * @description `draft`, `registered`, `building`, `live`, `paused`, `archived` or `deleted`, or the
+             *     product's own `active` (read as `live`).
+             */
+            readonly status: string;
+            /**
+             * @description A Work's kind: `website`, `blog`, `directory`, `knowledge_base`, `awesome`, `company`,
+             *     `store`, `campaign`, `default`, `repository`, `project` or `landing_page` (words are only
+             *     ever added; another word answers `schema_violation`).
+             */
             readonly work_kind?: string | null;
         };
-        /** @description Identifier-and-status mirror pushed by the source product's Ever Connect outbox. <= 500 ops, <= 4 MiB. Per-item idempotency by `(external_id, external_version)`. */
+        /**
+         * @description An identifier-and-status batch pushed by the source product's outbox: up to 500 operations and
+         *     4 MiB. Each operation is idempotent by its `(external_id, external_version)`.
+         */
         readonly MirrorBatch: {
+            /** @description The operations, applied in this order, each on its own. */
             readonly ops: readonly components["schemas"]["MirrorOp"][];
         };
+        /**
+         * @description A deployment's fields (an open vocabulary: `target`, `provider` and `shape` are
+         *     stored as reported).
+         */
         readonly MirrorDeploymentData: {
-            /** @enum {string} */
-            readonly environment: "production" | "preview";
-            /** @enum {string} */
-            readonly managed_by: "ever" | "customer" | "third_party";
+            /** @description `production` or `preview`. */
+            readonly environment: string;
+            /** @description `ever`, `customer` or `third_party`. */
+            readonly managed_by: string;
+            /** @description The provider. */
             readonly provider?: string | null;
+            /** @description The deploy shape. */
             readonly shape?: string | null;
-            /** @enum {string} */
-            readonly status: "pending" | "ready" | "error" | "canceled" | "timeout" | "retired";
+            /**
+             * @description `pending`, `ready`, `error`, `canceled`, `timeout` or `retired`, or the product's own state
+             *     (`READY`, `INITIALIZING`, ...).
+             */
+            readonly status: string;
+            /** @description Where it runs. */
             readonly target: string;
-            /** Format: uri */
+            /**
+             * @description Its public address, when it has one: `http` or `https`, without credentials, a query or a
+             *     fragment.
+             */
             readonly url?: string | null;
         };
-        readonly MirrorInventoryPage: components["schemas"]["Page"] & {
-            readonly items?: readonly {
-                readonly external_id: string;
-                /** Format: int64 */
-                readonly external_version: number;
-                /** @enum {string} */
-                readonly kind: "app" | "deployment";
-                readonly org_link_id?: string | null;
-            }[];
-        };
-        readonly MirrorOp: {
-            /** @description Required for `kind: deployment`. */
-            readonly app_external_id?: string;
-            readonly data?: components["schemas"]["MirrorAppData"] | components["schemas"]["MirrorDeploymentData"];
+        /** @description A row the platform holds for this installation. */
+        readonly MirrorInventoryItem: {
+            /** @description The product's id. */
             readonly external_id: string;
             /**
              * Format: int64
-             * @description Monotonic per external id; a lower or equal version is `ignored_stale`.
+             * @description The version the platform holds.
              */
             readonly external_version: number;
-            /** @enum {string} */
-            readonly kind: "app" | "deployment";
-            readonly occurred_at: components["schemas"]["Timestamp"];
-            /** @enum {string} */
-            readonly op: "upsert" | "delete";
+            /** @description `app` or `deployment`. */
+            readonly kind: components["schemas"]["MirrorSubject"];
+            /** @description The tenant link it arrived under. */
+            readonly org_link_id?: string | null;
         };
-        readonly MirrorResult: {
-            readonly results: readonly {
-                readonly app_id?: string | null;
-                /** @enum {string|null} */
-                readonly code?: "unlinked_org" | "schema_violation" | null;
-                readonly external_id: string;
-                /** @enum {string} */
-                readonly outcome: "applied" | "ignored_stale" | "rejected";
-            }[];
+        /**
+         * @description A page of what the platform holds for this installation. Rows the platform archived (their
+         *     integration or link ended, or the product stopped reporting them) and rows the product deleted
+         *     are not held: a product still holding one sends it again, which restores it.
+         */
+        readonly MirrorInventoryPage: {
+            /** @description The rows, in id order. */
+            readonly items: readonly components["schemas"]["MirrorInventoryItem"][];
+            /** @description The next page's cursor, when there is one. */
+            readonly next_cursor?: string | null;
         };
-        /** @description An amount in minor units. */
-        readonly Money: {
+        /** @description One operation's result. */
+        readonly MirrorItemResult: {
+            /** @description The app, when the platform holds it (a deployment's result names its app). */
+            readonly app_id?: string | null;
+            /**
+             * @description Why it was refused: `unlinked_org`, `integration_disabled`, `unknown_app`, `org_mismatch`
+             *     or `schema_violation`.
+             */
+            readonly code?: string | null;
+            /** @description The operation's `external_id`. */
+            readonly external_id: string;
+            /** @description `applied`, `ignored_stale` or `rejected`. */
+            readonly outcome: components["schemas"]["MirrorOutcome"];
+        };
+        /** @description One operation. */
+        readonly MirrorOp: {
+            /** @description The app's external id: required for `kind: deployment`. */
+            readonly app_external_id?: string | null;
+            readonly data?: null | components["schemas"]["MirrorOpData"];
+            /**
+             * @description The product's id of the app or deployment: letters, digits and `._:-`, at most 64
+             *     characters (what the events carry).
+             */
+            readonly external_id: string;
             /**
              * Format: int64
-             * @description Minor units (cents).
+             * @description Monotonic per external id; a lower or equal version answers `ignored_stale`.
              */
-            readonly amount_minor: number;
-            /** @description ISO 4217, upper case. */
-            readonly currency: string;
+            readonly external_version: number;
+            /** @description `app` or `deployment`. */
+            readonly kind: components["schemas"]["MirrorSubject"];
+            /**
+             * Format: date-time
+             * @description When the change happened in the product.
+             */
+            readonly occurred_at: string;
+            /** @description `upsert` or `delete`. */
+            readonly op: components["schemas"]["MirrorOpKind"];
         };
+        /** @description An upsert's fields, by the operation's `kind`. */
+        readonly MirrorOpData: components["schemas"]["MirrorAppData"] | components["schemas"]["MirrorDeploymentData"];
+        /**
+         * @description What an operation does.
+         * @enum {string}
+         */
+        readonly MirrorOpKind: "upsert" | "delete";
+        /**
+         * @description What became of an operation.
+         * @enum {string}
+         */
+        readonly MirrorOutcome: "applied" | "ignored_stale" | "rejected";
+        /** @description One result per operation, in request order. */
+        readonly MirrorResult: {
+            /** @description The results. */
+            readonly results: readonly components["schemas"]["MirrorItemResult"][];
+        };
+        /**
+         * @description What an operation is about.
+         * @enum {string}
+         */
+        readonly MirrorSubject: "app" | "deployment";
         /** @description One authoritative membership of the caller (claims inside tokens are only a hint). */
         readonly MyMembership: {
             /** @description Its display name. */
@@ -2434,7 +2835,8 @@ export interface components {
             /** @description The request it was made for. */
             readonly job_id?: string | null;
             /**
-             * @description `pending`, `ready`, `failed` or `revoked`.
+             * @description `pending`, `ready`, `failed`, `revoked` or `expired` (a secret not fetched in time was
+             *     erased: ask again).
              * @example ready
              */
             readonly status: string;
@@ -2476,17 +2878,6 @@ export interface components {
          * @enum {string}
          */
         readonly OrgRole: "owner" | "admin" | "member";
-        /**
-         * @description Cursor pagination envelope. Every list endpoint returns `items` and
-         *     `next_cursor` (`null` when the page is the last one). Order is
-         *     `(created_at DESC, id DESC)` unless the endpoint says otherwise. There are
-         *     no offsets and no totals.
-         */
-        readonly Page: {
-            readonly items: readonly unknown[];
-            /** @description Opaque cursor to pass as `?cursor=` for the next page. */
-            readonly next_cursor: string | null;
-        };
         /** @description A person link as the installation sees it. */
         readonly PersonLink: {
             /** @description The link. */
@@ -2540,11 +2931,6 @@ export interface components {
              */
             readonly tenant_link_id?: string;
         };
-        /**
-         * @description Pricing is delegated to the app; `external` means the vendor bills on its own site.
-         * @enum {string}
-         */
-        readonly PricingModel: "free" | "one_time" | "subscription" | "per_unit" | "external";
         /** @description An RFC 9457 problem document. */
         readonly Problem: {
             /** @description The machine code, stable for clients to branch on. */
@@ -2555,6 +2941,13 @@ export interface components {
             readonly errors?: readonly components["schemas"]["FieldError"][];
             /** @description The request id (`x-request-id`); filled in by the API for every problem it sends. */
             readonly instance?: string | null;
+            /**
+             * @description Which refusal this is, where one `code` stands for several: a stable token for clients to
+             *     branch on, named by the operation that sends it (a listing's `illegal_transition`:
+             *     `listing_in_review`, `listing_not_reviewed`, ...; a licence refusal: `licence_pending`,
+             *     `licence_not_osi`, `no_public_repository`). Absent where the code says it all.
+             */
+            readonly reason?: string | null;
             /**
              * Format: int32
              * @description Seconds until a retry can succeed (`rate_limited`, `idempotency_in_progress`); mirrors
@@ -2571,31 +2964,21 @@ export interface components {
             /** @description `https://api.ever.co/problems/<code>`. */
             readonly type: string;
         };
-        /**
-         * @description The Ever product a record belongs to. `demand` is listed with status `soon` and accepts no connections.
-         * @enum {string}
-         */
-        readonly ProductCode: "gauzy" | "teams" | "works" | "rec" | "traduora" | "demand";
-        /** @description A provider access grant as the installation reads it (`provider_access`). `email` and `name` of the invitee appear only once the provider person accepted the grant. */
-        readonly ProviderGrant: {
-            readonly email?: string;
-            readonly grant_id: components["schemas"]["Ulid"];
-            readonly name?: string;
-            /** @description The product role the provider organization asked for. */
-            readonly role: string;
-            /** @enum {string} */
-            readonly status: "person_accepted" | "accepted" | "declined" | "revoked" | "expired";
+        /** @description The grant's state after a report. */
+        readonly ProviderGrantStateView: {
+            /** @description The grant. */
+            readonly grant_id: string;
+            /** @description Its state. */
+            readonly status: string;
         };
-        readonly ProviderGrantState: {
-            readonly grant_id: components["schemas"]["Ulid"];
-            /** @enum {string} */
-            readonly status: "person_accepted" | "accepted" | "declined" | "revoked" | "expired";
-        };
-        readonly ProviderGrantStatus: {
-            readonly grant_id: components["schemas"]["Ulid"];
-            readonly product_user_ref?: string;
-            /** @enum {string} */
-            readonly status: "accepted" | "declined" | "revoked" | "expired";
+        /** @description What the installation did. */
+        readonly ProviderGrantStatusReport: {
+            /** @description The grant (as in the path). */
+            readonly grant_id: string;
+            /** @description The product's own user (required with `accepted`; never a name or an address). */
+            readonly product_user_ref?: string | null;
+            /** @description `accepted`, `declined`, `revoked` or `expired`. */
+            readonly status: string;
         };
         /** @description The public address as stored (normalised: lower-case host, no default port). */
         readonly PublicUrl: {
@@ -2609,6 +2992,26 @@ export interface components {
              *     no query, no fragment, at most 2 048 characters.
              */
             readonly base_url: string;
+        };
+        /** @description One salt version as published. */
+        readonly PublishedSalt: {
+            /**
+             * Format: date-time
+             * @description When it starts.
+             */
+            readonly active_from: string;
+            /**
+             * Format: date-time
+             * @description When it stops answering, when that is set.
+             */
+            readonly retire_after?: string | null;
+            /** @description 32 random bytes in base64url without padding. Public by design. */
+            readonly salt: string;
+            /**
+             * Format: int32
+             * @description The version.
+             */
+            readonly version: number;
         };
         /**
          * @description Code-first connect: the installation redeems a connect code with its own Ed25519 connect
@@ -2630,12 +3033,13 @@ export interface components {
             readonly install_source: string;
             readonly kind?: null | components["schemas"]["ConnectKind"];
             /**
-             * @description The product the installation runs.
+             * @description The product the installation runs; an App connects as `app:<app id>` with `kind: app`
+             *     where Apps connect.
              * @example gauzy
              */
             readonly product: string;
             /** @description Its connect key: an Ed25519 public JWK (`kty: OKP`, `crv: Ed25519`, `x`). */
-            readonly public_jwk: Record<string, never>;
+            readonly public_jwk: components["schemas"]["ConnectPublicJwk"];
             /**
              * @description The origins (`https://host[:port]`; plain `http` only on `localhost`, `127.0.0.1` or
              *     `[::1]`) the installation's consent links may return to, at most four. Only a digest of
@@ -2689,25 +3093,16 @@ export interface components {
              */
             readonly product_tenant_id?: string | null;
         };
-        /**
-         * @description Active salt versions. The salt is public by design; privacy comes from
-         *     the one-way hash, opt-in only answers, feature-scoped results, rate
-         *     limits and the rule that queried hashes are never persisted or logged.
-         *     A new version is added with `active_from`; the old one answers until
-         *     `retire_after` (>= 180 days).
-         */
-        readonly SaltSet: {
-            readonly active: readonly {
-                readonly active_from: components["schemas"]["Timestamp"];
-                /** Format: date-time */
-                readonly retire_after?: string | null;
-                /** @description 32 random bytes, base64url. */
-                readonly salt: string;
-                readonly version: number;
-            }[];
-            /** @constant */
-            readonly normalization_version: 1;
-            /** Format: uri */
+        /** @description The salts an installation hashes with. */
+        readonly SaltDocument: {
+            /** @description The versions that have not retired. */
+            readonly active: readonly components["schemas"]["PublishedSalt"][];
+            /**
+             * Format: int32
+             * @description The normalization version.
+             */
+            readonly normalization_version: number;
+            /** @description Where the test vectors are. */
             readonly test_vectors_url: string;
         };
         /** @description A rotated secret: the new one, shown once, and how long the old one keeps signing beside it. */
@@ -2720,12 +3115,16 @@ export interface components {
             /** @description The new signing secret. */
             readonly secret: string;
         };
-        /** @description Product version string as reported by the instance. */
-        readonly SemVer: string;
-        readonly SsoDiscover: {
-            /** Format: uri */
-            readonly entry?: string;
-            readonly handle?: components["schemas"]["Handle"];
+        /**
+         * @description What discovery answers: the same `{"sso": false}` for every domain without an active Company
+         *     sign-in, so the answer tells nothing more.
+         */
+        readonly SsoDiscovery: {
+            /** @description Where to sign in with the company's account. */
+            readonly entry?: string | null;
+            /** @description That organization's handle. */
+            readonly handle?: string | null;
+            /** @description The domain belongs to an organization with an active Company sign-in. */
             readonly sso: boolean;
         };
         /** @description The answer to an accepted report. */
@@ -2805,6 +3204,12 @@ export interface components {
             readonly linked_at: string;
             /** @description Who linked it. */
             readonly linked_by_person_id?: string | null;
+            /**
+             * @description The organization's handle (`ever.co/<handle>`) as it stands now; `null` for an
+             *     organization that holds none.
+             * @example acme
+             */
+            readonly org_handle?: string | null;
             /** @description The organization. */
             readonly org_id: string;
             /**
@@ -2847,13 +3252,9 @@ export interface components {
             /** @description The product tenant's id. */
             readonly product_tenant_id: string;
         };
-        /**
-         * @description Re-key an installation-wide tenant link to one product organization, once the product gained organizations (Ever Traduora - the `*` link becomes the id of the default organization).
-         * @example {
-         *       "product_tenant_id": "5b0c2f7e-2d1a-4c3b-9e8f-0a1b2c3d4e5f"
-         *     }
-         */
+        /** @description The one product organization the installation-wide link becomes. */
         readonly TenantLinkRekey: {
+            /** @description The product organization's id (letters, digits and `._:-`; never `*`). */
             readonly product_tenant_id: string;
         };
         /** @description The body of a test (optional). */
@@ -2904,6 +3305,28 @@ export interface components {
          * @example 01JC5R7Y6K1M9E0V3Q2A8XW4TB
          */
         readonly Ulid: string;
+        /** @description The empty answer. */
+        readonly UsageAccepted: Record<string, never>;
+        /** @description One count. */
+        readonly UsageItem: {
+            /**
+             * @description A meter an installation may report (`employees.reported`, `stats.reports`).
+             * @example employees.reported
+             */
+            readonly meter_key: string;
+            /**
+             * @description `YYYY-MM` or `YYYY-MM-DD`.
+             * @example 2026-11
+             */
+            readonly period: string;
+            /** @description The product tenant, when sent: it must be the tenant of the link in `Ever-Link-Id`. */
+            readonly product_tenant_id?: string;
+            /**
+             * Format: int64
+             * @description The count.
+             */
+            readonly quantity: number;
+        };
         /** @description Push alternative to the pull probe (integration `usage_reporting`). */
         readonly UsageReadings: {
             readonly readings: readonly {
@@ -2917,24 +3340,11 @@ export interface components {
                 readonly unit: string;
             }[];
         };
-        /** @description Instance-reported meters (integration `usage_reporting`). Only meters listed in the consented configuration are accepted; anything else answers 422. */
+        /** @description What an installation reports: counts, never a name or an identifier of a person. */
         readonly UsageReport: {
-            readonly items: readonly {
-                readonly meter_key: components["schemas"]["MeterKey"];
-                readonly period: string;
-                readonly product_tenant_id?: string;
-                /** Format: int64 */
-                readonly quantity: number;
-            }[];
+            /** @description 1 to 100 counts. */
+            readonly items: readonly components["schemas"]["UsageItem"][];
         };
-        readonly Vendor: {
-            readonly handle: components["schemas"]["Handle"];
-            readonly kind: components["schemas"]["VendorKind"];
-            readonly name: string;
-            readonly verified?: boolean;
-        };
-        /** @enum {string} */
-        readonly VendorKind: "ever" | "partner" | "third_party" | "community";
         /** @description A new endpoint. */
         readonly WebhookCreate: {
             /** @description `v1` (the default). */
@@ -3135,7 +3545,7 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Code issued; show `user_code` and poll `POST /v1/connect/token`. */
+            /** @description The codes (`Cache-Control: no-store`): show `user_code`, poll with `device_code` */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3144,7 +3554,16 @@ export interface operations {
                     readonly "application/json": components["schemas"]["DeviceResponse"];
                 };
             };
-            /** @description Validation failed; unknown fields are rejected on writes (`validation_failed`, `schema_violation`, `code_invalid`, `idempotency_mismatch`, `mirror_owned_field`, `limit_exceeded`). */
+            /** @description The device-first connect is not served on this deployment */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `product_not_supported`, `public_jwk_invalid` (not an Ed25519 public key, or a key that already holds a connection), or the body does not validate */
             readonly 422: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3153,34 +3572,9 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Rate limit exceeded for this principal class (`rate_limited`). */
+            /** @description `rate_limited`: too many device codes from this caller (`Retry-After`) */
             readonly 429: {
                 headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description Seconds to wait before retrying. */
-                    readonly "Retry-After"?: number;
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Any other error, as a problem document. */
-            readonly default: {
-                headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description The request id (generated or echoed). Quote it in support requests. */
-                    readonly "x-request-id"?: string;
                     readonly [name: string]: unknown;
                 };
                 content: {
@@ -3298,7 +3692,7 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Approved; token and endpoints. */
+            /** @description Connected: the instance, its first token and its endpoints (`Cache-Control: no-store`) */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3307,7 +3701,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["DeviceTokenResponse"];
                 };
             };
-            /** @description Malformed request or ambiguous credentials (`ambiguous_credentials`: two authentication schemes on one request). */
+            /** @description `authorization_pending`, `slow_down` or `expired_token` (`Cache-Control: no-store`) */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3316,34 +3710,45 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Rate limit exceeded for this principal class (`rate_limited`). */
-            readonly 429: {
+            /** @description `invalid_client`: the assertion was not accepted */
+            readonly 401: {
                 headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description Seconds to wait before retrying. */
-                    readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
                 content: {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Any other error, as a problem document. */
-            readonly default: {
+            /** @description The device-first connect is not served on this deployment */
+            readonly 404: {
                 headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description The request id (generated or echoed). Quote it in support requests. */
-                    readonly "x-request-id"?: string;
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `key_mismatch`: the assertion is not signed with the parked key */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body does not validate */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `rate_limited` (`Retry-After`) */
+            readonly 429: {
+                headers: {
                     readonly [name: string]: unknown;
                 };
                 content: {
@@ -3464,30 +3869,31 @@ export interface operations {
         readonly parameters: {
             readonly query?: never;
             readonly header: {
-                /** @description Client-generated key, unique per principal, <= 128 characters. See the `Idempotency` schema. */
-                readonly "Idempotency-Key": string;
+                /** @description The tenant link the install acts for. Required: without it Ever Platform answers `422 validation_failed` at `#Ever-Link-Id`. */
+                readonly "Ever-Link-Id": string;
             };
             readonly path: {
-                readonly install: components["schemas"]["Ulid"];
+                /** @description The install. */
+                readonly install: string;
             };
             readonly cookie?: never;
         };
         readonly requestBody: {
             readonly content: {
-                readonly "application/json": components["schemas"]["InstallStatus"];
+                readonly "application/json": components["schemas"]["InstallStatusReport"];
             };
         };
         readonly responses: {
-            /** @description Recorded. */
+            /** @description Recorded */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content: {
-                    readonly "application/json": components["schemas"]["Install"];
+                    readonly "application/json": components["schemas"]["InstallStatusView"];
                 };
             };
-            /** @description Principal lacks the role, scope, integration or entitlement, or the operation needs a fresh sign-in (`forbidden_role`, `forbidden_scope`, `integration_disabled`, `integration_revoked`, `instance_pending_approval`, `entitlement_required`, `tier_required`, `sso_required`, `reauth_required`, `session_required`: an Ever ID token issued to a product, installation or App client used anywhere except the two `everIdTokenRead` reads and the in-product consent write; `step_up_required`: that consent write without a sign-in in the last 300 s; `not_connection_owner`: an installation-wide integration changed by an organization that does not own the installation). */
+            /** @description `integration_disabled`, `integration_revoked` or `denied_by_policy` */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3496,7 +3902,7 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Not found, or the module that serves this route is disabled on this deployment (`not_found`, `module_disabled`). */
+            /** @description Not this installation's install, or installs are off */
             readonly 404: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3505,28 +3911,18 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description State conflict (`handle_taken`, `already_exists`, `key_mismatch`, `idempotency_in_progress`, `illegal_transition`, `billing_active`, `job_in_progress` when another job for the same subject is running). */
+            /** @description `illegal_transition`: the install cannot move there */
             readonly 409: {
                 headers: {
-                    /** @description Seconds to wait before retrying. */
-                    readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
                 content: {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Any other error, as a problem document. */
-            readonly default: {
+            /** @description `validation_failed` */
+            readonly 422: {
                 headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description The request id (generated or echoed). Quote it in support requests. */
-                    readonly "x-request-id"?: string;
                     readonly [name: string]: unknown;
                 };
                 content: {
@@ -3626,9 +4022,13 @@ export interface operations {
         readonly parameters: {
             readonly query?: never;
             readonly header: {
-                /** @description For multi-tenant instances, the tenant link on whose behalf the instance acts. Required when the integration is enabled per link rather than instance-wide. */
-                readonly "Ever-Link-Id"?: components["schemas"]["Ulid"];
-                /** @description Client-generated key, unique per principal, <= 128 characters. See the `Idempotency` schema. */
+                /** @description The tenant link of the product tenant. */
+                readonly "Ever-Link-Id": string;
+                /**
+                 * @description Client-generated key, unique per principal, at most 128 characters; remembered 24 h.
+                 *     The same key with the same request replays the first answer (`Idempotency-Replayed:
+                 *     true`); with a different request it answers `422 idempotency_mismatch`.
+                 */
                 readonly "Idempotency-Key": string;
             };
             readonly path?: never;
@@ -3640,7 +4040,7 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Linked. */
+            /** @description Linked (the same customer again answers the same link) */
             readonly 201: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3649,7 +4049,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["BillingLink"];
                 };
             };
-            /** @description Principal lacks the role, scope, integration or entitlement, or the operation needs a fresh sign-in (`forbidden_role`, `forbidden_scope`, `integration_disabled`, `integration_revoked`, `instance_pending_approval`, `entitlement_required`, `tier_required`, `sso_required`, `reauth_required`, `session_required`: an Ever ID token issued to a product, installation or App client used anywhere except the two `everIdTokenRead` reads and the in-product consent write; `step_up_required`: that consent write without a sign-in in the last 300 s; `not_connection_owner`: an installation-wide integration changed by an organization that does not own the installation). */
+            /** @description `integration_disabled`, `integration_revoked` or `denied_by_policy`: not enabled for this link, not an installation Ever operates, or not under the Ever Cloud terms */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3658,8 +4058,8 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed; unknown fields are rejected on writes (`validation_failed`, `schema_violation`, `code_invalid`, `idempotency_mismatch`, `mirror_owned_field`, `limit_exceeded`). */
-            readonly 422: {
+            /** @description `module_disabled`: billing is not enabled on this deployment */
+            readonly 404: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -3667,17 +4067,18 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Any other error, as a problem document. */
-            readonly default: {
+            /** @description `already_linked`: another tenant link holds this customer, or staff or a claim linked this tenant to another */
+            readonly 409: {
                 headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description The request id (generated or echoed). Quote it in support requests. */
-                    readonly "x-request-id"?: string;
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed`: not a customer id, not the link's tenant, or a product without billing links */
+            readonly 422: {
+                headers: {
                     readonly [name: string]: unknown;
                 };
                 content: {
@@ -4175,8 +4576,8 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
-                /** @description Managed operation id (ULID) from the feed notice. */
-                readonly operation: components["schemas"]["Ulid"];
+                /** @description The managed operation id, from the feed notice. */
+                readonly operation: string;
             };
             readonly cookie?: never;
         };
@@ -4186,16 +4587,16 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Recorded. */
+            /** @description Recorded */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content: {
-                    readonly "application/json": components["schemas"]["Empty"];
+                    readonly "application/json": components["schemas"]["ManagedResultRecorded"];
                 };
             };
-            /** @description Principal lacks the role, scope, integration or entitlement, or the operation needs a fresh sign-in (`forbidden_role`, `forbidden_scope`, `integration_disabled`, `integration_revoked`, `instance_pending_approval`, `entitlement_required`, `tier_required`, `sso_required`, `reauth_required`, `session_required`: an Ever ID token issued to a product, installation or App client used anywhere except the two `everIdTokenRead` reads and the in-product consent write; `step_up_required`: that consent write without a sign-in in the last 300 s; `not_connection_owner`: an installation-wide integration changed by an organization that does not own the installation). */
+            /** @description `integration_disabled`, `integration_revoked` or `denied_by_policy`: `managed_operations` is not enabled for this installation */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4204,7 +4605,7 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Not found, or the module that serves this route is disabled on this deployment (`not_found`, `module_disabled`). */
+            /** @description No such operation of this installation */
             readonly 404: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4213,37 +4614,18 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description State conflict (`handle_taken`, `already_exists`, `key_mismatch`, `idempotency_in_progress`, `illegal_transition`, `billing_active`, `job_in_progress` when another job for the same subject is running). */
+            /** @description `illegal_transition`: the state machine does not allow this move */
             readonly 409: {
                 headers: {
-                    /** @description Seconds to wait before retrying. */
-                    readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
                 content: {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed; unknown fields are rejected on writes (`validation_failed`, `schema_violation`, `code_invalid`, `idempotency_mismatch`, `mirror_owned_field`, `limit_exceeded`). */
+            /** @description `validation_failed`: an unknown key, or a value outside its field (a path or a URL as `artefact_ref`) */
             readonly 422: {
                 headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Any other error, as a problem document. */
-            readonly default: {
-                headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description The request id (generated or echoed). Quote it in support requests. */
-                    readonly "x-request-id"?: string;
                     readonly [name: string]: unknown;
                 };
                 content: {
@@ -4257,16 +4639,21 @@ export interface operations {
             readonly query?: {
                 /** @description Opaque cursor from a previous page's `next_cursor`. */
                 readonly cursor?: string;
-                /** @description Page size, 1..100 (default 25). */
+                /** @description Page size, 1..500 (default 100). */
                 readonly limit?: number;
+                /** @description Only the rows that arrived under this tenant link. */
+                readonly link?: string;
             };
-            readonly header?: never;
+            readonly header?: {
+                /** @description The tenant link the read is made for. Optional: when named, `app_sync` must be enabled for that link; without it, for at least one active link of the installation. */
+                readonly "Ever-Link-Id"?: string;
+            };
             readonly path?: never;
             readonly cookie?: never;
         };
         readonly requestBody?: never;
         readonly responses: {
-            /** @description OK */
+            /** @description A page of the inventory */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4275,17 +4662,27 @@ export interface operations {
                     readonly "application/json": components["schemas"]["MirrorInventoryPage"];
                 };
             };
-            /** @description Any other error, as a problem document. */
-            readonly default: {
+            /** @description `integration_disabled`, `integration_revoked` or `denied_by_policy`: `app_sync` is off for every link, or for the link named; `instance_pending_approval` or `instance_disconnected` */
+            readonly 403: {
                 headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description The request id (generated or echoed). Quote it in support requests. */
-                    readonly "x-request-id"?: string;
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The mirror is off on this deployment */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed` at `?cursor`, `?limit` or `?link` */
+            readonly 422: {
+                headers: {
                     readonly [name: string]: unknown;
                 };
                 content: {
@@ -4297,7 +4694,10 @@ export interface operations {
     readonly instanceMirrorApps: {
         readonly parameters: {
             readonly query?: never;
-            readonly header?: never;
+            readonly header?: {
+                /** @description The tenant link the batch is sent for. Optional: when named, `app_sync` must be enabled for that link; without it, for at least one active link of the installation. Each operation's own link is checked either way. */
+                readonly "Ever-Link-Id"?: string;
+            };
             readonly path?: never;
             readonly cookie?: never;
         };
@@ -4307,7 +4707,7 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Per-item results. */
+            /** @description One result per operation */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4316,7 +4716,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["MirrorResult"];
                 };
             };
-            /** @description Principal lacks the role, scope, integration or entitlement, or the operation needs a fresh sign-in (`forbidden_role`, `forbidden_scope`, `integration_disabled`, `integration_revoked`, `instance_pending_approval`, `entitlement_required`, `tier_required`, `sso_required`, `reauth_required`, `session_required`: an Ever ID token issued to a product, installation or App client used anywhere except the two `everIdTokenRead` reads and the in-product consent write; `step_up_required`: that consent write without a sign-in in the last 300 s; `not_connection_owner`: an installation-wide integration changed by an organization that does not own the installation). */
+            /** @description `integration_disabled`, `integration_revoked` or `denied_by_policy`: no link of this installation has `app_sync`; `instance_pending_approval` or `instance_disconnected` */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4325,7 +4725,16 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Batch larger than 4 MiB or 500 ops. */
+            /** @description The mirror is off on this deployment */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `payload_too_large`: a body over 4 MiB */
             readonly 413: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4334,17 +4743,9 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Any other error, as a problem document. */
-            readonly default: {
+            /** @description `limit_exceeded`: more than 500 operations; `validation_failed`: no operation, or an unknown field outside `data` */
+            readonly 422: {
                 headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description The request id (generated or echoed). Quote it in support requests. */
-                    readonly "x-request-id"?: string;
                     readonly [name: string]: unknown;
                 };
                 content: {
@@ -4433,6 +4834,33 @@ export interface operations {
             };
             /** @description `redirect_uri_invalid`: not an exact `https` URI, or the two are not one origin; `product_not_supported`: this deployment makes no client for the product */
             readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    readonly instanceDeleteOidcClient: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Turned off (or there was nothing to turn off) */
+            readonly 204: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `integration_disabled`, `integration_revoked` or `denied_by_policy`: `ever_id_login` is not enabled for this installation; `instance_pending_approval` or `instance_disconnected` */
+            readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -4535,7 +4963,7 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `subject_unknown`: no active Ever ID identity has this subject (nothing written); `link_not_found`: `tenant_link_id` is not an active tenant link of this installation; `schema_violation`: an e-mail address as `display_name`; `validation_failed` naming the field */
+            /** @description `subject_unknown`: no active Ever ID identity with this subject signed in through this installation's own Ever ID client (nothing written); `link_not_found`: `tenant_link_id` is not an active tenant link of this installation; `schema_violation`: an e-mail address as `display_name`; `validation_failed` naming the field */
             readonly 422: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4590,23 +5018,23 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
-                /** @description Provider grant id (ULID) from the `provider_grant_requested` feed notice. */
-                readonly grant: components["schemas"]["Ulid"];
+                /** @description The grant. */
+                readonly grant: string;
             };
             readonly cookie?: never;
         };
         readonly requestBody?: never;
         readonly responses: {
-            /** @description The grant. */
+            /** @description The grant (`Cache-Control: no-store`) */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content: {
-                    readonly "application/json": components["schemas"]["ProviderGrant"];
+                    readonly "application/json": components["schemas"]["InstanceProviderGrant"];
                 };
             };
-            /** @description Principal lacks the role, scope, integration or entitlement, or the operation needs a fresh sign-in (`forbidden_role`, `forbidden_scope`, `integration_disabled`, `integration_revoked`, `instance_pending_approval`, `entitlement_required`, `tier_required`, `sso_required`, `reauth_required`, `session_required`: an Ever ID token issued to a product, installation or App client used anywhere except the two `everIdTokenRead` reads and the in-product consent write; `step_up_required`: that consent write without a sign-in in the last 300 s; `not_connection_owner`: an installation-wide integration changed by an organization that does not own the installation). */
+            /** @description `integration_disabled`, `integration_revoked` or `denied_by_policy` */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4615,7 +5043,7 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Not found, or the module that serves this route is disabled on this deployment (`not_found`, `module_disabled`). */
+            /** @description Another installation's or link's grant, or `module_disabled` */
             readonly 404: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4624,28 +5052,9 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description State conflict (`handle_taken`, `already_exists`, `key_mismatch`, `idempotency_in_progress`, `illegal_transition`, `billing_active`, `job_in_progress` when another job for the same subject is running). */
+            /** @description `grant_not_accepted`: the person has not accepted yet (nothing about them is answered) */
             readonly 409: {
                 headers: {
-                    /** @description Seconds to wait before retrying. */
-                    readonly "Retry-After"?: number;
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Any other error, as a problem document. */
-            readonly default: {
-                headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description The request id (generated or echoed). Quote it in support requests. */
-                    readonly "x-request-id"?: string;
                     readonly [name: string]: unknown;
                 };
                 content: {
@@ -4659,27 +5068,27 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
-                /** @description Provider grant id (ULID). */
-                readonly grant: components["schemas"]["Ulid"];
+                /** @description The grant. */
+                readonly grant: string;
             };
             readonly cookie?: never;
         };
         readonly requestBody: {
             readonly content: {
-                readonly "application/json": components["schemas"]["ProviderGrantStatus"];
+                readonly "application/json": components["schemas"]["ProviderGrantStatusReport"];
             };
         };
         readonly responses: {
-            /** @description Recorded. */
+            /** @description Recorded */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content: {
-                    readonly "application/json": components["schemas"]["ProviderGrantState"];
+                    readonly "application/json": components["schemas"]["ProviderGrantStateView"];
                 };
             };
-            /** @description Principal lacks the role, scope, integration or entitlement, or the operation needs a fresh sign-in (`forbidden_role`, `forbidden_scope`, `integration_disabled`, `integration_revoked`, `instance_pending_approval`, `entitlement_required`, `tier_required`, `sso_required`, `reauth_required`, `session_required`: an Ever ID token issued to a product, installation or App client used anywhere except the two `everIdTokenRead` reads and the in-product consent write; `step_up_required`: that consent write without a sign-in in the last 300 s; `not_connection_owner`: an installation-wide integration changed by an organization that does not own the installation). */
+            /** @description `integration_disabled`, `integration_revoked` or `denied_by_policy` */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4688,7 +5097,7 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Not found, or the module that serves this route is disabled on this deployment (`not_found`, `module_disabled`). */
+            /** @description Another installation's or link's grant, or `module_disabled` */
             readonly 404: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4697,37 +5106,18 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description State conflict (`handle_taken`, `already_exists`, `key_mismatch`, `idempotency_in_progress`, `illegal_transition`, `billing_active`, `job_in_progress` when another job for the same subject is running). */
+            /** @description `grant_not_accepted` (the person has not accepted yet), `illegal_transition` */
             readonly 409: {
                 headers: {
-                    /** @description Seconds to wait before retrying. */
-                    readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
                 content: {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed; unknown fields are rejected on writes (`validation_failed`, `schema_violation`, `code_invalid`, `idempotency_mismatch`, `mirror_owned_field`, `limit_exceeded`). */
+            /** @description `validation_failed`: an unknown status, a grant id that is not the path's, `accepted` without `product_user_ref` */
             readonly 422: {
                 headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Any other error, as a problem document. */
-            readonly default: {
-                headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description The request id (generated or echoed). Quote it in support requests. */
-                    readonly "x-request-id"?: string;
                     readonly [name: string]: unknown;
                 };
                 content: {
@@ -5008,8 +5398,8 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
-                /** @description Tenant link id (ULID). */
-                readonly link: components["schemas"]["Ulid"];
+                /** @description The tenant link id. */
+                readonly link: string;
             };
             readonly cookie?: never;
         };
@@ -5019,7 +5409,7 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Re-keyed (or already re-keyed to this value). */
+            /** @description Re-keyed (or already re-keyed to this value) */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -5028,7 +5418,16 @@ export interface operations {
                     readonly "application/json": components["schemas"]["TenantLink"];
                 };
             };
-            /** @description Not found, or the module that serves this route is disabled on this deployment (`not_found`, `module_disabled`). */
+            /** @description `instance_pending_approval` or `instance_disconnected` */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such link on this instance */
             readonly 404: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -5037,28 +5436,18 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description State conflict (`handle_taken`, `already_exists`, `key_mismatch`, `idempotency_in_progress`, `illegal_transition`, `billing_active`, `job_in_progress` when another job for the same subject is running). */
+            /** @description `illegal_transition`: not the active `*` link, or already re-keyed to another value; `already_linked`: this installation already has a link for that product organization */
             readonly 409: {
                 headers: {
-                    /** @description Seconds to wait before retrying. */
-                    readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
                 content: {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Any other error, as a problem document. */
-            readonly default: {
+            /** @description `validation_failed` at `/product_tenant_id` */
+            readonly 422: {
                 headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description The request id (generated or echoed). Quote it in support requests. */
-                    readonly "x-request-id"?: string;
                     readonly [name: string]: unknown;
                 };
                 content: {
@@ -5239,13 +5628,72 @@ export interface operations {
             };
         };
     };
+    readonly instanceListLinkMemberships: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                readonly cursor?: string;
+                /** @description Page size, 1..100 (default 25). */
+                readonly limit?: number;
+            };
+            readonly header?: never;
+            readonly path: {
+                /** @description The tenant link id. */
+                readonly link: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description A page of members (`Cache-Control: no-store`) */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["LinkMembershipPage"];
+                };
+            };
+            /** @description `instance_pending_approval` or `instance_disconnected` */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No active link of this installation, or `module_disabled` (membership events are off) */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed` at `?limit` or `?cursor` */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     readonly instanceReportUsage: {
         readonly parameters: {
             readonly query?: never;
             readonly header: {
-                /** @description For multi-tenant instances, the tenant link on whose behalf the instance acts. Required when the integration is enabled per link rather than instance-wide. */
-                readonly "Ever-Link-Id"?: components["schemas"]["Ulid"];
-                /** @description Client-generated key, unique per principal, <= 128 characters. See the `Idempotency` schema. */
+                /** @description The tenant link the counts belong to. */
+                readonly "Ever-Link-Id": string;
+                /**
+                 * @description Client-generated key, unique per principal, at most 128 characters; remembered 24 h.
+                 *     The same key with the same request replays the first answer (`Idempotency-Replayed:
+                 *     true`); with a different request it answers `422 idempotency_mismatch`.
+                 */
                 readonly "Idempotency-Key": string;
             };
             readonly path?: never;
@@ -5257,16 +5705,16 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Accepted. */
+            /** @description Accepted */
             readonly 202: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content: {
-                    readonly "application/json": components["schemas"]["Empty"];
+                    readonly "application/json": components["schemas"]["UsageAccepted"];
                 };
             };
-            /** @description Principal lacks the role, scope, integration or entitlement, or the operation needs a fresh sign-in (`forbidden_role`, `forbidden_scope`, `integration_disabled`, `integration_revoked`, `instance_pending_approval`, `entitlement_required`, `tier_required`, `sso_required`, `reauth_required`, `session_required`: an Ever ID token issued to a product, installation or App client used anywhere except the two `everIdTokenRead` reads and the in-product consent write; `step_up_required`: that consent write without a sign-in in the last 300 s; `not_connection_owner`: an installation-wide integration changed by an organization that does not own the installation). */
+            /** @description `integration_disabled`, `integration_revoked` or `denied_by_policy`: `usage_reporting` is not enabled for this link */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -5275,8 +5723,8 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed; unknown fields are rejected on writes (`validation_failed`, `schema_violation`, `code_invalid`, `idempotency_mismatch`, `mirror_owned_field`, `limit_exceeded`). */
-            readonly 422: {
+            /** @description `module_disabled`: entitlements are off on this deployment */
+            readonly 404: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -5284,17 +5732,9 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Any other error, as a problem document. */
-            readonly default: {
+            /** @description `validation_failed`: no count or more than 100, a meter an installation may not report, a negative count, a period not in the form or not started, or another tenant than the link's; nothing is stored */
+            readonly 422: {
                 headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description The request id (generated or echoed). Quote it in support requests. */
-                    readonly "x-request-id"?: string;
                     readonly [name: string]: unknown;
                 };
                 content: {
@@ -5481,8 +5921,8 @@ export interface operations {
         readonly parameters: {
             readonly query?: never;
             readonly header?: {
-                /** @description For multi-tenant instances, the tenant link on whose behalf the instance acts. Required when the integration is enabled per link rather than instance-wide. */
-                readonly "Ever-Link-Id"?: components["schemas"]["Ulid"];
+                /** @description The tenant link the lookup is made for: required with an instance token (`422 validation_failed` without it); an organization key names none. */
+                readonly "Ever-Link-Id"?: string | null;
             };
             readonly path?: never;
             readonly cookie?: never;
@@ -5493,23 +5933,16 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Matches (possibly empty). */
+            /** @description The matches (`Cache-Control: private, no-store`) */
             readonly 200: {
                 headers: {
-                    readonly "Cache-Control"?: "private, no-store";
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
                     readonly [name: string]: unknown;
                 };
                 content: {
                     readonly "application/json": components["schemas"]["LookupResponse"];
                 };
             };
-            /** @description Missing, expired or revoked credential (`unauthorized`, `credential_revoked`). */
+            /** @description No valid credential */
             readonly 401: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -5518,7 +5951,7 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Principal lacks the role, scope, integration or entitlement, or the operation needs a fresh sign-in (`forbidden_role`, `forbidden_scope`, `integration_disabled`, `integration_revoked`, `instance_pending_approval`, `entitlement_required`, `tier_required`, `sso_required`, `reauth_required`, `session_required`: an Ever ID token issued to a product, installation or App client used anywhere except the two `everIdTokenRead` reads and the in-product consent write; `step_up_required`: that consent write without a sign-in in the last 300 s; `not_connection_owner`: an installation-wide integration changed by an organization that does not own the installation). */
+            /** @description `integration_disabled`, `integration_revoked`, `denied_by_policy`, `forbidden_scope` or `entitlement_required` */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -5527,7 +5960,7 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed; unknown fields are rejected on writes (`validation_failed`, `schema_violation`, `code_invalid`, `idempotency_mismatch`, `mirror_owned_field`, `limit_exceeded`). */
+            /** @description `salt_version_unknown`, `salt_version_retired`, `hashes_invalid`, or `validation_failed` at `#Ever-Link-Id` */
             readonly 422: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -5536,34 +5969,9 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Rate limit exceeded for this principal class (`rate_limited`). */
+            /** @description `rate_limited`, with `Retry-After` and `RateLimit-*` */
             readonly 429: {
                 headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description Seconds to wait before retrying. */
-                    readonly "Retry-After"?: number;
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Any other error, as a problem document. */
-            readonly default: {
-                headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description The request id (generated or echoed). Quote it in support requests. */
-                    readonly "x-request-id"?: string;
                     readonly [name: string]: unknown;
                 };
                 content: {
@@ -5581,27 +5989,18 @@ export interface operations {
         };
         readonly requestBody?: never;
         readonly responses: {
-            /** @description OK */
+            /** @description The salts (`Cache-Control: public, max-age=300, s-maxage=3600`) */
             readonly 200: {
                 headers: {
-                    readonly "Cache-Control"?: "public, max-age=300, s-maxage=3600";
                     readonly [name: string]: unknown;
                 };
                 content: {
-                    readonly "application/json": components["schemas"]["SaltSet"];
+                    readonly "application/json": components["schemas"]["SaltDocument"];
                 };
             };
-            /** @description Any other error, as a problem document. */
-            readonly default: {
+            /** @description `module_disabled`: no salt is configured here */
+            readonly 404: {
                 headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description The request id (generated or echoed). Quote it in support requests. */
-                    readonly "x-request-id"?: string;
                     readonly [name: string]: unknown;
                 };
                 content: {
@@ -5688,6 +6087,96 @@ export interface operations {
             };
         };
     };
+    readonly listOrganizationApps: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                readonly cursor?: string;
+                /** @description Page size, 1..100 (default 25). */
+                readonly limit?: number;
+            };
+            readonly header?: never;
+            readonly path: {
+                /** @description The organization id. */
+                readonly org: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description A page of apps */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["AppPage"];
+                };
+            };
+            /** @description No such organization, or not the caller's */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    readonly listInstalls: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Only installs in this state. */
+                readonly state?: string;
+            };
+            readonly header?: never;
+            readonly path: {
+                /** @description The organization. */
+                readonly org: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description The installs (`Cache-Control: no-store`) */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["InstallList"];
+                };
+            };
+            /** @description No person */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not a member, or installs are off */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description An unknown state */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     readonly putIntegrationState: {
         readonly parameters: {
             readonly query?: never;
@@ -5733,7 +6222,7 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `session_required` (a token a product, an installation or an App obtained), `step_up_required` (a token from a sign-in older than 300 s), `forbidden_role` (a member), `not_connection_owner` (an installation-wide integration changed by an organization that does not own the connection, or of an installation Ever operates), `denied_by_policy`, `entitlement_required` */
+            /** @description `session_required` (a token a product, an installation or an App obtained, except the installation's own client on the in-product path for its own installation and an integration other than `counterparty_discoverable`, `instance_url` and `works_apps`), `step_up_required` (a token from a sign-in older than 300 s), `forbidden_role` (a member), `not_connection_owner` (an installation-wide integration changed by an organization that does not own the connection, or of an installation Ever operates), `denied_by_policy`, `entitlement_required` */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -5794,7 +6283,7 @@ export interface operations {
             readonly query?: never;
             readonly header?: never;
             readonly path: {
-                /** @description The `jti` of the signed provisioning intent the product verified. */
+                /** @description The intent's `jti` */
                 readonly jti: string;
             };
             readonly cookie?: never;
@@ -5805,7 +6294,7 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Completed (or already completed). */
+            /** @description Completed, or already completed by this installation */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -5814,7 +6303,16 @@ export interface operations {
                     readonly "application/json": components["schemas"]["IntentCompleteResponse"];
                 };
             };
-            /** @description Principal lacks the role, scope, integration or entitlement, or the operation needs a fresh sign-in (`forbidden_role`, `forbidden_scope`, `integration_disabled`, `integration_revoked`, `instance_pending_approval`, `entitlement_required`, `tier_required`, `sso_required`, `reauth_required`, `session_required`: an Ever ID token issued to a product, installation or App client used anywhere except the two `everIdTokenRead` reads and the in-product consent write; `step_up_required`: that consent write without a sign-in in the last 300 s; `not_connection_owner`: an installation-wide integration changed by an organization that does not own the installation). */
+            /** @description No valid instance token */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden_role`: `instance_id` is not the token's installation */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -5823,7 +6321,7 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Not found, or the module that serves this route is disabled on this deployment (`not_found`, `module_disabled`). */
+            /** @description No such intent */
             readonly 404: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -5832,18 +6330,16 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description State conflict (`handle_taken`, `already_exists`, `key_mismatch`, `idempotency_in_progress`, `illegal_transition`, `billing_active`, `job_in_progress` when another job for the same subject is running). */
+            /** @description `intent_consumed`: another installation answered it */
             readonly 409: {
                 headers: {
-                    /** @description Seconds to wait before retrying. */
-                    readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
                 content: {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The resource was retired. For handles the body is empty and carries no reason. */
+            /** @description `intent_expired`: it expired or was replaced; the person retries from app.ever.co */
             readonly 410: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -5852,26 +6348,9 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Validation failed; unknown fields are rejected on writes (`validation_failed`, `schema_violation`, `code_invalid`, `idempotency_mismatch`, `mirror_owned_field`, `limit_exceeded`). */
+            /** @description `product_mismatch`: the answer is not the one the intent asked for; `validation_failed` */
             readonly 422: {
                 headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Any other error, as a problem document. */
-            readonly default: {
-                headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description The request id (generated or echoed). Quote it in support requests. */
-                    readonly "x-request-id"?: string;
                     readonly [name: string]: unknown;
                 };
                 content: {
@@ -5883,6 +6362,7 @@ export interface operations {
     readonly discoverSso: {
         readonly parameters: {
             readonly query: {
+                /** @description An e-mail domain (`acme.com`; never an address). */
                 readonly email_domain: string;
             };
             readonly header?: never;
@@ -5891,43 +6371,36 @@ export interface operations {
         };
         readonly requestBody?: never;
         readonly responses: {
-            /** @description OK */
+            /** @description The answer (`Cache-Control: no-store`) */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
                 content: {
-                    readonly "application/json": components["schemas"]["SsoDiscover"];
+                    readonly "application/json": components["schemas"]["SsoDiscovery"];
                 };
             };
-            /** @description Rate limit exceeded for this principal class (`rate_limited`). */
-            readonly 429: {
+            /** @description `module_disabled` */
+            readonly 404: {
                 headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description Seconds to wait before retrying. */
-                    readonly "Retry-After"?: number;
                     readonly [name: string]: unknown;
                 };
                 content: {
                     readonly "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Any other error, as a problem document. */
-            readonly default: {
+            /** @description `validation_failed`: not a domain (the value is not echoed) */
+            readonly 422: {
                 headers: {
-                    /** @description IETF RateLimit header; requests allowed in the current window for this principal class. */
-                    readonly "RateLimit-Limit"?: number;
-                    /** @description IETF RateLimit header; requests remaining in the current window. */
-                    readonly "RateLimit-Remaining"?: number;
-                    /** @description IETF RateLimit header; seconds until the window resets. */
-                    readonly "RateLimit-Reset"?: number;
-                    /** @description The request id (generated or echoed). Quote it in support requests. */
-                    readonly "x-request-id"?: string;
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `rate_limited` */
+            readonly 429: {
+                headers: {
                     readonly [name: string]: unknown;
                 };
                 content: {
@@ -6243,7 +6716,7 @@ export interface operations {
             };
             readonly cookie?: never;
         };
-        /** @description Optional; `event_type` may only be `ever.system.webhook.test`. */
+        /** @description Optional: no body, `null` or a test request; `event_type` may only be `ever.system.webhook.test`. */
         readonly requestBody?: {
             readonly content: {
                 readonly "application/json": null | components["schemas"]["TestDelivery"];
@@ -6270,6 +6743,15 @@ export interface operations {
             };
             /** @description No such endpoint, or `module_disabled` */
             readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed`: the body is not a test request, or names another event (`/event_type`, `unsupported`) */
+            readonly 422: {
                 headers: {
                     readonly [name: string]: unknown;
                 };

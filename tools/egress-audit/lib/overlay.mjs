@@ -65,6 +65,12 @@ export const BROWSER = {
 /** The port the mock platform listens on in its image. */
 export const MOCK_PORT = 8080;
 
+/** The port of the mock's https listener in its image, where its Ever ID issuer is served. */
+export const MOCK_TLS_PORT = 8443;
+
+/** The file of the mock's TEST CA, beside the TEST root file in the product and in the driver. */
+export const MOCK_CA_FILE = 'mock-platform-ca.pem';
+
 /**
  * The product model from `docker compose config --format json` (or an equivalent object):
  * {services: {name: service}, networks: [keys]}.
@@ -164,6 +170,16 @@ export function buildOverlay(opts) {
     product.environment = opts.env;
     product.depends_on = { ...dependsOn(original), [v.SNIFFER]: { condition: 'service_started' } };
     services[name] = product;
+  }
+  // Every other product service keeps Docker's resolver, which answers the compose names. On a
+  // Kubernetes runner its containers inherit the pod's search domains with ndots:5: Docker's
+  // resolver answers SERVFAIL for those on a sealed network, and a musl resolver (Alpine images)
+  // stops at a SERVFAIL, so a name such as `db` would never resolve. Names are looked up as written
+  // (as the driver does), unless the service sets its own resolver options or shares a namespace.
+  for (const [name, svc] of Object.entries(opts.product.services)) {
+    if (services[name] || svc?.network_mode) continue;
+    if (['dns', 'dns_search', 'dns_opt'].some((key) => svc?.[key] !== undefined)) continue;
+    services[name] = { dns_opt: ['ndots:0'] };
   }
   if (opts.driverImage)
     services['ever-audit-driver'] = fill(t.services['ever-audit-driver'], { ...values, DRIVER_IMAGE: opts.driverImage });

@@ -6,11 +6,22 @@
  * import.
  */
 
+export type { LinkMembership, LinkMembershipPage } from '@ever-co/connect-contracts';
 export { CONSTANTS, FEED_EVENT_TYPES, INTEGRATIONS, SCHEMAS } from '@ever-co/connect-contracts';
 export type { ClientAssertionOptions, KeyRotationOptions } from './assertion';
 export { jwkThumbprint, signClientAssertion, signKeyRotation, subjectHash } from './assertion';
-export type { CallInput, EverPlatformClient, EverPlatformClientOptions, NotModified, RequestBody, ResponseBody } from './client';
-export { createEverPlatformClient, resolveRootKeys } from './client';
+export type {
+  AppProduct,
+  CallInput,
+  EverPlatformClient,
+  EverPlatformClientOptions,
+  LinkMembershipsPageOptions,
+  LinkMembershipsReadOptions,
+  NotModified,
+  RequestBody,
+  ResponseBody,
+} from './client';
+export { createEverPlatformClient, isAppProduct, resolveRootKeys } from './client';
 export { codes, scopeTable } from './codes';
 export type { CachedEntitlement, EntitlementStatus, VerifiedEntitlement, VerifyEntitlementOptions } from './entitlement';
 export { entitlementStatus, verifyEntitlement } from './entitlement';
@@ -23,6 +34,7 @@ export {
   LookupInputError,
   LookupVectorError,
   NotConnectedError,
+  PagingError,
   ProblemError,
   RateLimitedError,
   RequestRefusedError,
@@ -38,6 +50,30 @@ export type { Ed25519PublicJwk, InstanceSigner } from './keys';
 export { generateInstanceKeyPair, keyIdFromPublicJwk, makeNodeSigner, publicJwkOf } from './keys';
 export type { KeySetUpdate, StoredKeySet } from './keyset';
 export { KeySet } from './keyset';
+export type {
+  AppLauncherEnvironment,
+  AppLauncherItem,
+  AppLauncherItemKind,
+  AppLauncherListResponse,
+  AppLauncherManageState,
+  AppLauncherPlatformStatus,
+  AppLauncherPlatformsResponse,
+  AppLauncherSection,
+  AppLauncherWorkChip,
+  LauncherApp,
+  LauncherAppDeployment,
+  LauncherFetch,
+  LauncherInstall,
+} from './launcher';
+export {
+  isLauncherItem,
+  LAUNCHER_SNAPSHOT_VERSION,
+  launcherSnapshot,
+  loadLauncherCatalog,
+  mapApps,
+  mapInstalls,
+  mergeLauncherResponse,
+} from './launcher';
 export { isLocalHost } from './local';
 export type { LookupHash, LookupKind, LookupSalt, LookupTestVectors } from './lookup';
 export { checkTestVectors, hashIdentifier, LOOKUP_KINDS, lookupHash, NORMALIZATION_VERSION, normalizeIdentifier } from './lookup';
@@ -55,6 +91,8 @@ export type { ManagedOperationRunnerOptions, RunOutcome, RunReport } from './man
 export { createManagedOperationRunner, MANAGED_REQUESTED, sanitizeResult } from './managed/runner';
 export type { KeyManifestDocument, ManifestKey, RootKey, VerifiedKeyManifest, VerifyKeyManifestOptions } from './manifest';
 export { CLOCK_SKEW_S, isVerifiedKeyManifest, keysSha256, pinnedRootKeys, verifyKeyManifest } from './manifest';
+export type { CursorPage, PageReader } from './paging';
+export { DEFAULT_MAX_PAGES, MAX_PAGE_SIZE, readAllPages, readPages } from './paging';
 export type {
   SendStatsReportOptions,
   SignedStatsReport,

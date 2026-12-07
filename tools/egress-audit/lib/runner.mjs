@@ -8,12 +8,24 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { testRootEntry } from '../../mock-platform/src/keys.mjs';
 import { DEFAULT_CONFIG } from '../../mock-platform/src/state.mjs';
+import { testCaPem, testCaPermits } from '../../mock-platform/src/tls.mjs';
 import { evaluate } from '../assert.mjs';
 import { generatedRows, loadModes } from '../assert-call-log.mjs';
 import { entryLabel, hideExtraHosts, matchNeverAllowed } from '../hosts.mjs';
 import { compare as compareRoutes, generate as generateRoutes } from '../routes/cli.mjs';
 import { composeRunner, docker, poll } from './docker.mjs';
-import { addressing, BROWSER, buildOverlay, composeNames, corefile, MOCK_PORT, modeEnv, productModel } from './overlay.mjs';
+import {
+  addressing,
+  BROWSER,
+  buildOverlay,
+  composeNames,
+  corefile,
+  MOCK_CA_FILE,
+  MOCK_PORT,
+  MOCK_TLS_PORT,
+  modeEnv,
+  productModel,
+} from './overlay.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const HARNESS_DIR = resolve(here, '..');
@@ -28,6 +40,15 @@ export const BROWSER_BASE_IMAGE =
   'mcr.microsoft.com/playwright:v1.62.1@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e';
 /** Seconds the product is watched after the scenario when the config sets no wait_s. */
 export const DEFAULT_WAIT_S = 120;
+/**
+ * Seconds one driver step may take: 15 minutes, or longer for a scenario whose health wait is long
+ * and for a watch longer than that (wait_s, then up to 60 s for the required rows, then the settle).
+ */
+export function driverTimeoutS(plan, step) {
+  if (step === 'scenario') return Math.max(900, (plan.health_timeout_s ?? 120) + 300);
+  if (step === 'wait') return Math.max(900, (plan.wait_s ?? DEFAULT_WAIT_S) + 60 + 300);
+  return 900;
+}
 /** Seconds an idle page stays open when the config sets no idle_s. */
 export const DEFAULT_IDLE_S = 30;
 export const LEGS = ['api', 'browser'];
@@ -334,6 +355,16 @@ export function defaultSubnet(project) {
   return `10.231.${16 + (h % 220)}.0/24`;
 }
 
+/**
+ * The mock's Ever ID issuer in a run: its https listener at its fixed address, under the TEST CA,
+ * which signs for private addresses only (its name constraints), so the subnet must be private.
+ */
+export function mockEverIdIssuer(mockIp) {
+  if (!testCaPermits(mockIp))
+    throw new UsageError(`subnet: the mock's address ${mockIp} is not in a private range, the only addresses its TEST CA signs for`);
+  return `https://${mockIp}:${MOCK_TLS_PORT}/idp`;
+}
+
 export function buildMockImage(log) {
   if (!existsSync(join(MOCK_DIR, 'Dockerfile'))) throw new HarnessFault(`no mock platform at ${MOCK_DIR}; set mock_image`);
   docker(['build', '-q', '-t', LOCAL_MOCK_IMAGE, MOCK_DIR], { log });
@@ -350,6 +381,10 @@ function parseResult(stdout) {
 }
 
 const writeJson = (file, value) => writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+
+/** The driver image: scenario.mjs and the adapter on the pinned Node image, trusting the mock's TEST CA. */
+export const driverDockerfile = () =>
+  `FROM ${DRIVER_BASE_IMAGE}\nWORKDIR /driver\nCOPY . .\nENV NODE_EXTRA_CA_CERTS=/driver/${MOCK_CA_FILE}\nENTRYPOINT ["node", "scenario.mjs"]\n`;
 
 /**
  * Runs one mode. Answers the report ({exit, mode, violations, faults, summary}) and writes it, the
@@ -390,7 +425,13 @@ export async function runAudit({
   // The mock's configuration and where the products find it: its fixed address (a local address,
   // which the SDK accepts over plain http) and the https issuer its documents name. Both are known
   // in a run without the mock too, so a product is configured the same way and simply gets no answer.
-  const mockConfig = mergeDeep({ clock: { real: true } }, config.mock_config, mode.mock_config);
+  // The mock's Ever ID issuer is its https listener at that address (a product takes a plain-http
+  // issuer on the local machine only), under the TEST CA the harness gives the product and the driver.
+  const mockConfig = mergeDeep(
+    { clock: { real: true }, ever_id: { issuer: mockEverIdIssuer(mockIp) } },
+    config.mock_config,
+    mode.mock_config,
+  );
   const mockAt = { url: `http://${mockIp}:${MOCK_PORT}`, issuer: mockConfig.issuer ?? DEFAULT_CONFIG.issuer };
   const holders = config.process_services.map((s) => `ever-audit-ns-${s}`);
   const sniffers = config.process_services.map((s) => `ever-audit-sniffer-${s}`);
@@ -494,16 +535,15 @@ export async function runAudit({
     docker(['build', '-q', '-t', dnsImage, join(out, 'dns')], { log });
 
     // The driver: scenario.mjs and the product adapter, run with `docker compose run` like every
-    // other container of the project.
+    // other container of the project. It trusts the mock's TEST CA, so an adapter reaches the mock's
+    // Ever ID issuer over https (a sign-in, as a browser would make it).
     const driverDir = join(out, 'driver');
     mkdirSync(driverDir, { recursive: true });
     copyFileSync(join(HARNESS_DIR, 'scenario.mjs'), join(driverDir, 'scenario.mjs'));
     if (config.adapter) copyFileSync(resolve(configDir, config.adapter), join(driverDir, 'adapter.mjs'));
     writeFileSync(join(driverDir, 'package.json'), '{"type":"module","private":true}\n');
-    writeFileSync(
-      join(driverDir, 'Dockerfile'),
-      `FROM ${DRIVER_BASE_IMAGE}\nWORKDIR /driver\nCOPY . .\nENTRYPOINT ["node", "scenario.mjs"]\n`,
-    );
+    writeFileSync(join(driverDir, MOCK_CA_FILE), testCaPem());
+    writeFileSync(join(driverDir, 'Dockerfile'), driverDockerfile());
     docker(['build', '-q', '-t', driverImage, driverDir], { log });
     // The build context holds the adapter (which may name a seed password): it is not evidence.
     rmSync(driverDir, { recursive: true, force: true });
@@ -561,6 +601,9 @@ export async function runAudit({
       mkdirSync(rootsDir, { recursive: true });
       // The mock's TEST root, pinned for the mock's issuer: the SDK honours it for a local base URL only.
       writeJson(join(rootsDir, rootsFile.split('/').pop()), { keys: [testRootEntry(mockAt.issuer)] });
+      // Beside it, the mock's TEST CA: a product trusts it (NODE_EXTRA_CA_CERTS) to reach the mock's
+      // Ever ID issuer over https.
+      writeFileSync(join(rootsDir, MOCK_CA_FILE), testCaPem());
       full(['create', ...(config.build ? ['--build'] : []), ...config.process_services]);
       for (const svc of config.process_services) {
         const id = full(['ps', '-a', '-q', svc]).stdout.trim().split('\n')[0];
@@ -590,13 +633,30 @@ export async function runAudit({
       after_required_rows: mode.after_mark?.required_rows ?? [],
       managed_request: mode.managed_request,
     };
+    // Each step runs as a named container with a time limit of its own: a step that runs out of time
+    // is a fault of the run (with what it printed so far), and its container is removed, never left
+    // running next to the next step or the next mode.
     const driver = (step, extra = {}) => {
       const b64 = Buffer.from(JSON.stringify({ ...plan, ...extra })).toString('base64');
-      const r = full(['run', '--rm', '-T', '--no-deps', '-e', `EVER_AUDIT_PLAN_B64=${b64}`, 'ever-audit-driver', step], {
+      const name = `${project}-driver-${step}`;
+      const timeoutS = driverTimeoutS(plan, step);
+      docker(['rm', '-f', name], { allowFail: true, log });
+      const r = full(['run', '--rm', '-T', '--no-deps', '--name', name, '-e', `EVER_AUDIT_PLAN_B64=${b64}`, 'ever-audit-driver', step], {
         allowFail: true,
+        timeoutS,
       });
-      const res = parseResult(r.stdout);
-      writeFileSync(join(out, `driver-${step}.log`), scrubLog(`${redactResultLine(r.stdout)}${r.stderr}`));
+      let res = parseResult(r.stdout);
+      let tail = '';
+      if (r.timedOut) {
+        const logs = docker(['logs', '--tail', '200', name], { allowFail: true });
+        tail = `\n--- docker logs ${name} at the time limit ---\n${logs.stdout}${logs.stderr}`;
+        docker(['rm', '-f', name], { allowFail: true, log });
+        res = {
+          ok: false,
+          fault: `the driver step ${step} did not finish within ${timeoutS} s (its container was removed; what it printed is in driver-${step}.log)`,
+        };
+      }
+      writeFileSync(join(out, `driver-${step}.log`), scrubLog(`${redactResultLine(`${r.stdout}${tail}`)}${r.stderr}`));
       return res;
     };
     const scenario = driver('scenario');

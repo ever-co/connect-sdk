@@ -2,71 +2,52 @@
   "description": "Where every contract file of this repository comes from. Written by tools/sync-contract.mjs; checked by tools/check-schema-drift.mjs. `provisional` sources are drafts the platform has not published yet: tools/check-schema-drift.mjs --strict refuses them.",
   "platform": {
     "repository": "ever-co/platform",
-    "commit": "a2d9b73d5f06edc6538eb400af13a446f1d224c6"
+    "commit": "0d7e72af8db4afa6ad37b6eac5bb657fc1229c73"
   },
   "openapi": {
     "target": "contracts/openapi/ever-platform.v1.yaml",
-    "sha256": "91e5f9b7bdd80fc74f85ccbf7828af0c13d17e055edc985ef999184514c843c7",
+    "sha256": "5a69dae42e140e9f3cc4dded628244a4113c5aacbbc8cc9e16f332a62fb642e9",
     "pinned": {
       "source": "contracts/openapi/ever-api.v1.json",
-      "sha256": "ef7d0f3402fb3b662fe34f9d224e636e4caf742535caecfede5a9065d181627b"
+      "sha256": "f899d45b552a728f4f727f5c831313142d99f62262901504d3525587e20c3991"
     },
     "design": {
       "source": "docs/specs/api",
-      "sha256": "c4e2e2ae71f66f06b5959867a9bf79ec0105566ed8872c3d94b2898d260cc583",
-      "files": 21
+      "sha256": "201bfc1d1e12ee49e2e7599ec10a3d5372277f9f1fedb7c4b9d6d128536fb8f2",
+      "files": 16
     },
-    "operations": 59,
+    "operations": 63,
     "scope": {
       "source": "contracts/openapi/v1-scope.json",
-      "sha256": "e6588e7bbea40d84a5e3fac45212f53bd7f6e0b2f286b3f3fac53549880d93ac",
-      "version": "1.0.0"
+      "sha256": "aac2214395d7153bd40a72a0997cb9be6749f579e0f8a3a960c27718be703018",
+      "version": "1.8.0"
     },
     "provisional_operations": [],
     "not_in_v1_operations": [
-      "completeProvisionIntent",
-      "connectDevice",
-      "connectDeviceToken",
-      "discoverSso",
-      "getLookupSalt",
-      "instanceCreateBillingLink",
       "instanceDeleteLinkIdentifiers",
-      "instanceGetProviderGrant",
-      "instanceListMirroredApps",
-      "instanceMirrorApps",
       "instancePushOrgProfile",
       "instancePutLinkIdentifiers",
-      "instanceRekeyTenantLink",
-      "instanceReportInstallStatus",
-      "instanceReportManagedOperationResult",
-      "instanceReportProviderGrantStatus",
-      "instanceReportUsage",
       "instanceReportUsageReadings",
-      "lookupCounterparties",
       "putIntegrationState"
     ],
     "shape_differences": [
       "Identifier",
-      "Money",
-      "Problem",
-      "TenantLink",
-      "TokenResponse"
+      "Problem"
     ],
-    "renamed_schemas": [
-      {
-        "name": "ConnectCode",
-        "renamed": "ConnectCodeValue",
-        "file": "common.yaml"
-      }
-    ],
+    "renamed_schemas": [],
     "schema_overrides": [],
     "security_overrides": [],
+    "parameter_overrides": [
+      "instanceListMirroredApps",
+      "instanceMirrorApps",
+      "instanceReportInstallStatus"
+    ],
     "pending_upstream_rows": []
   },
   "events": {
     "source": "contracts/events/catalog.json",
-    "version": "1.4",
-    "sha256": "bd8d2a923d495930739a137ec2abe1ea20d49ca6fa3793c1a1c795fb2c7e4154",
+    "version": "1.7",
+    "sha256": "2bcb55c614a3dfd996f7bc3b77de4a8f4688365cf7d8f4637b2725f8530fc4c4",
     "instance_types": [
       "ever.consent.consent.granted",
       "ever.consent.consent.revoked",
@@ -87,6 +68,7 @@
       "ever.registry.membership.created",
       "ever.registry.membership.removed",
       "ever.registry.membership.role_changed",
+      "ever.registry.organization.export_requested",
       "ever.registry.person.deletion_requested",
       "ever.registry.person.export_requested",
       "ever.registry.tenant_link.created",
@@ -109,8 +91,8 @@
     {
       "path": "contracts/schemas/ever.entitlement.v1.json",
       "source": "contracts/entitlements/ever.entitlement.v1.schema.json",
-      "source_sha256": "5fb0404cb84b32fbf07fab0354223f8b390785f6bcfeaf05cde0e99e4262f143",
-      "sha256": "5fb0404cb84b32fbf07fab0354223f8b390785f6bcfeaf05cde0e99e4262f143",
+      "source_sha256": "6d4901e1dd820788197d6b1583d86ddd2ab70d267499f95368c27caa84888d8c",
+      "sha256": "6d4901e1dd820788197d6b1583d86ddd2ab70d267499f95368c27caa84888d8c",
       "transform": null,
       "provisional": false,
       "upstream": null
@@ -127,8 +109,8 @@
     {
       "path": "contracts/integrations/catalog.v1.json",
       "source": "contracts/integrations/catalog.v1.json",
-      "source_sha256": "75c6fc5995d270a3081e06a23a61dd5e8516e9a88f9930852dccaf9b8dab95ed",
-      "sha256": "75c6fc5995d270a3081e06a23a61dd5e8516e9a88f9930852dccaf9b8dab95ed",
+      "source_sha256": "1fde7d851ee16dad8fac604b2fc8bd179a8f598326bfd239777f9e5c1fe97612",
+      "sha256": "1fde7d851ee16dad8fac604b2fc8bd179a8f598326bfd239777f9e5c1fe97612",
       "transform": null,
       "provisional": false,
       "upstream": null
@@ -163,8 +145,8 @@
     {
       "path": "contracts/openapi/v1-scope.json",
       "source": "contracts/openapi/v1-scope.json",
-      "source_sha256": "e6588e7bbea40d84a5e3fac45212f53bd7f6e0b2f286b3f3fac53549880d93ac",
-      "sha256": "e6588e7bbea40d84a5e3fac45212f53bd7f6e0b2f286b3f3fac53549880d93ac",
+      "source_sha256": "aac2214395d7153bd40a72a0997cb9be6749f579e0f8a3a960c27718be703018",
+      "sha256": "aac2214395d7153bd40a72a0997cb9be6749f579e0f8a3a960c27718be703018",
       "transform": null,
       "provisional": false,
       "upstream": null
@@ -172,8 +154,8 @@
     {
       "path": "contracts/schemas/events/common.schema.json",
       "source": "contracts/events/schemas/common.schema.json",
-      "source_sha256": "8c67c396dc03509af67f3b37c02a279b967bc9925c27701dd536aaa5c113d77c",
-      "sha256": "8c67c396dc03509af67f3b37c02a279b967bc9925c27701dd536aaa5c113d77c",
+      "source_sha256": "da0f244bb62d47c85574fa1692b54fa437cd00af2d53b9dbe0ceeb09e2341b1a",
+      "sha256": "da0f244bb62d47c85574fa1692b54fa437cd00af2d53b9dbe0ceeb09e2341b1a",
       "transform": null,
       "provisional": false,
       "upstream": null
@@ -262,8 +244,8 @@
     {
       "path": "contracts/schemas/events/ever.registry.instance.approved.v1.schema.json",
       "source": "contracts/events/schemas/ever.registry.instance.approved.v1.schema.json",
-      "source_sha256": "f4d7bf09d10445c19bad4444194050c1337216157051218dd03a8d4a37e6dfc5",
-      "sha256": "f4d7bf09d10445c19bad4444194050c1337216157051218dd03a8d4a37e6dfc5",
+      "source_sha256": "2947753a704273032bb9d56c53904429441c7cb186533f227a111412636a5166",
+      "sha256": "2947753a704273032bb9d56c53904429441c7cb186533f227a111412636a5166",
       "transform": null,
       "provisional": false,
       "upstream": null
@@ -271,8 +253,8 @@
     {
       "path": "contracts/schemas/events/ever.registry.instance.connected.v1.schema.json",
       "source": "contracts/events/schemas/ever.registry.instance.connected.v1.schema.json",
-      "source_sha256": "7a92ff3a142d99586f62dc9b190a1e90ddb254d1572cce3dac2891d27df815d2",
-      "sha256": "7a92ff3a142d99586f62dc9b190a1e90ddb254d1572cce3dac2891d27df815d2",
+      "source_sha256": "7493477249d6c7d898bc17742bed2ee451dd26c0b85c95516add3bb588d03ca6",
+      "sha256": "7493477249d6c7d898bc17742bed2ee451dd26c0b85c95516add3bb588d03ca6",
       "transform": null,
       "provisional": false,
       "upstream": null
@@ -280,8 +262,8 @@
     {
       "path": "contracts/schemas/events/ever.registry.instance.disconnected.v1.schema.json",
       "source": "contracts/events/schemas/ever.registry.instance.disconnected.v1.schema.json",
-      "source_sha256": "e36d58c30a63387d07f7b2eb865e658ed8ca9b3ad4ccc45f865011ae4c335290",
-      "sha256": "e36d58c30a63387d07f7b2eb865e658ed8ca9b3ad4ccc45f865011ae4c335290",
+      "source_sha256": "1ab234eed0adddfab5a88098d401f941bc14407e0c9acca5cf4b69d50678d4b0",
+      "sha256": "1ab234eed0adddfab5a88098d401f941bc14407e0c9acca5cf4b69d50678d4b0",
       "transform": null,
       "provisional": false,
       "upstream": null
@@ -289,8 +271,8 @@
     {
       "path": "contracts/schemas/events/ever.registry.instance.key_rotated.v1.schema.json",
       "source": "contracts/events/schemas/ever.registry.instance.key_rotated.v1.schema.json",
-      "source_sha256": "d9490846376c74d8dda7f8876ddd220d528e113018678d623b5fd0714f5d8689",
-      "sha256": "d9490846376c74d8dda7f8876ddd220d528e113018678d623b5fd0714f5d8689",
+      "source_sha256": "97ba29d01e112a3e9ee56c8a4260dae512bb0696e56dc4786e2d792787293e55",
+      "sha256": "97ba29d01e112a3e9ee56c8a4260dae512bb0696e56dc4786e2d792787293e55",
       "transform": null,
       "provisional": false,
       "upstream": null
@@ -298,8 +280,8 @@
     {
       "path": "contracts/schemas/events/ever.registry.instance.revoked.v1.schema.json",
       "source": "contracts/events/schemas/ever.registry.instance.revoked.v1.schema.json",
-      "source_sha256": "b2d68e0a79ad8df30415b5676cabf65a7645987e46261b8934668bd5513561a2",
-      "sha256": "b2d68e0a79ad8df30415b5676cabf65a7645987e46261b8934668bd5513561a2",
+      "source_sha256": "addbeda163ef4702863d5f6c30aab08a55845d3059a0ef7dd21a097676f7a8f2",
+      "sha256": "addbeda163ef4702863d5f6c30aab08a55845d3059a0ef7dd21a097676f7a8f2",
       "transform": null,
       "provisional": false,
       "upstream": null
@@ -307,8 +289,8 @@
     {
       "path": "contracts/schemas/events/ever.registry.instance.seen.v1.schema.json",
       "source": "contracts/events/schemas/ever.registry.instance.seen.v1.schema.json",
-      "source_sha256": "2fa75eb47859b1bb4b0c8507dcfbe1219a3f92516929c41ae0aa1f33d274aa9c",
-      "sha256": "2fa75eb47859b1bb4b0c8507dcfbe1219a3f92516929c41ae0aa1f33d274aa9c",
+      "source_sha256": "4551ecf3396f7939314d334f2f9255526fdbbd15c905769257e37b0f0afadc0a",
+      "sha256": "4551ecf3396f7939314d334f2f9255526fdbbd15c905769257e37b0f0afadc0a",
       "transform": null,
       "provisional": false,
       "upstream": null
@@ -359,6 +341,15 @@
       "upstream": null
     },
     {
+      "path": "contracts/schemas/events/ever.registry.organization.export_requested.v1.schema.json",
+      "source": "contracts/events/schemas/ever.registry.organization.export_requested.v1.schema.json",
+      "source_sha256": "dc0ddf48a09a8f84166a289940d4f863c32236bb376bded186d4710aecb1eaa1",
+      "sha256": "dc0ddf48a09a8f84166a289940d4f863c32236bb376bded186d4710aecb1eaa1",
+      "transform": null,
+      "provisional": false,
+      "upstream": null
+    },
+    {
       "path": "contracts/schemas/events/ever.registry.person.deletion_requested.v1.schema.json",
       "source": "contracts/events/schemas/ever.registry.person.deletion_requested.v1.schema.json",
       "source_sha256": "fcacefa11245438abbad53c872c2ca8fa9abea8ab79ae1eefc91d5dfbfc0c7a4",
@@ -379,8 +370,8 @@
     {
       "path": "contracts/schemas/events/ever.registry.tenant_link.created.v1.schema.json",
       "source": "contracts/events/schemas/ever.registry.tenant_link.created.v1.schema.json",
-      "source_sha256": "c3c0a42c7d76dd6a0aefecfa415a279fcc2a2b5676cb0da9e4d1ffcdb171ffb3",
-      "sha256": "c3c0a42c7d76dd6a0aefecfa415a279fcc2a2b5676cb0da9e4d1ffcdb171ffb3",
+      "source_sha256": "d9c109b2e34c14d5325342dcdbf273415f37770af650a984d249b606de573241",
+      "sha256": "d9c109b2e34c14d5325342dcdbf273415f37770af650a984d249b606de573241",
       "transform": null,
       "provisional": false,
       "upstream": null
@@ -388,8 +379,8 @@
     {
       "path": "contracts/schemas/events/ever.registry.tenant_link.orphaned.v1.schema.json",
       "source": "contracts/events/schemas/ever.registry.tenant_link.orphaned.v1.schema.json",
-      "source_sha256": "9afd8dbb34ccdcc0891a893aa757095cd23e14f903effc6e5877c26975386977",
-      "sha256": "9afd8dbb34ccdcc0891a893aa757095cd23e14f903effc6e5877c26975386977",
+      "source_sha256": "f9b216caa8e5b394adac6a17775c550ae8dd865878c995064bf3a8af21173132",
+      "sha256": "f9b216caa8e5b394adac6a17775c550ae8dd865878c995064bf3a8af21173132",
       "transform": null,
       "provisional": false,
       "upstream": null
@@ -397,8 +388,8 @@
     {
       "path": "contracts/schemas/events/ever.registry.tenant_link.resumed.v1.schema.json",
       "source": "contracts/events/schemas/ever.registry.tenant_link.resumed.v1.schema.json",
-      "source_sha256": "d9bfad53802d7d3a33398e3c3f982f40a6af89b03a722769714a2b5628352a97",
-      "sha256": "d9bfad53802d7d3a33398e3c3f982f40a6af89b03a722769714a2b5628352a97",
+      "source_sha256": "5bcb5f332c26c0bea3c05d90f03249ef3d9ba53cf36b16b8c932df498b9adb44",
+      "sha256": "5bcb5f332c26c0bea3c05d90f03249ef3d9ba53cf36b16b8c932df498b9adb44",
       "transform": null,
       "provisional": false,
       "upstream": null
@@ -406,8 +397,8 @@
     {
       "path": "contracts/schemas/events/ever.registry.tenant_link.suspended.v1.schema.json",
       "source": "contracts/events/schemas/ever.registry.tenant_link.suspended.v1.schema.json",
-      "source_sha256": "f064dd5fca7a2475f3a934bba98d36fe4788c6d9e0faf44eb0ef9ab7fcd77703",
-      "sha256": "f064dd5fca7a2475f3a934bba98d36fe4788c6d9e0faf44eb0ef9ab7fcd77703",
+      "source_sha256": "ee3d0a096d8b17de304bfb693e41df8ccfeba3dfb64d104b2d7243a652ea5fc2",
+      "sha256": "ee3d0a096d8b17de304bfb693e41df8ccfeba3dfb64d104b2d7243a652ea5fc2",
       "transform": null,
       "provisional": false,
       "upstream": null
@@ -415,8 +406,8 @@
     {
       "path": "contracts/schemas/events/ever.registry.tenant_link.unlinked.v1.schema.json",
       "source": "contracts/events/schemas/ever.registry.tenant_link.unlinked.v1.schema.json",
-      "source_sha256": "e437939ff4810504bf910bbb499c1d9fdf18d9754453fb6de59bf1975f24458d",
-      "sha256": "e437939ff4810504bf910bbb499c1d9fdf18d9754453fb6de59bf1975f24458d",
+      "source_sha256": "d575ea6d2ed858605c623f450ed76f4132dade11700c86cd63868cea906d19e5",
+      "sha256": "d575ea6d2ed858605c623f450ed76f4132dade11700c86cd63868cea906d19e5",
       "transform": null,
       "provisional": false,
       "upstream": null
@@ -426,6 +417,96 @@
       "source": "contracts/connect/vectors/assertion-alg-none.json",
       "source_sha256": "eff756a7132c7072d662ddb0256035ad07eed09cd6c8f75272e6bc49651e6764",
       "sha256": "eff756a7132c7072d662ddb0256035ad07eed09cd6c8f75272e6bc49651e6764",
+      "transform": null,
+      "provisional": false,
+      "upstream": null
+    },
+    {
+      "path": "contracts/fixtures/connect/vectors/assertion-device-exp-too-far.json",
+      "source": "contracts/connect/vectors/assertion-device-exp-too-far.json",
+      "source_sha256": "f1121c82c6cd7f201323e9e1188ce70fbe060e250038457dc21cf80555302f87",
+      "sha256": "f1121c82c6cd7f201323e9e1188ce70fbe060e250038457dc21cf80555302f87",
+      "transform": null,
+      "provisional": false,
+      "upstream": null
+    },
+    {
+      "path": "contracts/fixtures/connect/vectors/assertion-device-expired.json",
+      "source": "contracts/connect/vectors/assertion-device-expired.json",
+      "source_sha256": "3a48fa6c1ccb68e16df20170e458f5466e1a8f8721f0e4e4dd99dd638daecd21",
+      "sha256": "3a48fa6c1ccb68e16df20170e458f5466e1a8f8721f0e4e4dd99dd638daecd21",
+      "transform": null,
+      "provisional": false,
+      "upstream": null
+    },
+    {
+      "path": "contracts/fixtures/connect/vectors/assertion-device-iss-not-parked-kid.json",
+      "source": "contracts/connect/vectors/assertion-device-iss-not-parked-kid.json",
+      "source_sha256": "53b976768d985ec2904fd2fcd10119b9ee69ffe5734d62e1dd94cd375cd5ee4a",
+      "sha256": "53b976768d985ec2904fd2fcd10119b9ee69ffe5734d62e1dd94cd375cd5ee4a",
+      "transform": null,
+      "provisional": false,
+      "upstream": null
+    },
+    {
+      "path": "contracts/fixtures/connect/vectors/assertion-device-other-device-code.json",
+      "source": "contracts/connect/vectors/assertion-device-other-device-code.json",
+      "source_sha256": "3ff51b864e894f1390351a0e6f7332ce74ec697117b29f5a62112aa9a1c738df",
+      "sha256": "3ff51b864e894f1390351a0e6f7332ce74ec697117b29f5a62112aa9a1c738df",
+      "transform": null,
+      "provisional": false,
+      "upstream": null
+    },
+    {
+      "path": "contracts/fixtures/connect/vectors/assertion-device-other-key.json",
+      "source": "contracts/connect/vectors/assertion-device-other-key.json",
+      "source_sha256": "0d916b85c2dd48877596483a87e4ef3e66b4c08009c447488b1241bfc9b0538e",
+      "sha256": "0d916b85c2dd48877596483a87e4ef3e66b4c08009c447488b1241bfc9b0538e",
+      "transform": null,
+      "provisional": false,
+      "upstream": null
+    },
+    {
+      "path": "contracts/fixtures/connect/vectors/assertion-device-replayed-jti.json",
+      "source": "contracts/connect/vectors/assertion-device-replayed-jti.json",
+      "source_sha256": "a5a2ec3668473dfc6254008d426d8792135bf53557274d88ffba4aaef9ad8c96",
+      "sha256": "a5a2ec3668473dfc6254008d426d8792135bf53557274d88ffba4aaef9ad8c96",
+      "transform": null,
+      "provisional": false,
+      "upstream": null
+    },
+    {
+      "path": "contracts/fixtures/connect/vectors/assertion-device-sub-differs.json",
+      "source": "contracts/connect/vectors/assertion-device-sub-differs.json",
+      "source_sha256": "eda72b15029480a7364726f6fd55014923c91a8e09429536eca7d44f75ff97f9",
+      "sha256": "eda72b15029480a7364726f6fd55014923c91a8e09429536eca7d44f75ff97f9",
+      "transform": null,
+      "provisional": false,
+      "upstream": null
+    },
+    {
+      "path": "contracts/fixtures/connect/vectors/assertion-device-unbound.json",
+      "source": "contracts/connect/vectors/assertion-device-unbound.json",
+      "source_sha256": "e7f1820e860a1093fbaf8d2eca9b34b4145201d59c49d49a1d2f313f89dc835c",
+      "sha256": "e7f1820e860a1093fbaf8d2eca9b34b4145201d59c49d49a1d2f313f89dc835c",
+      "transform": null,
+      "provisional": false,
+      "upstream": null
+    },
+    {
+      "path": "contracts/fixtures/connect/vectors/assertion-device-valid.json",
+      "source": "contracts/connect/vectors/assertion-device-valid.json",
+      "source_sha256": "9fd46f1c1735e439e8c1c145215801ca9ecfbf6b960ead5b2b59ad809475599f",
+      "sha256": "9fd46f1c1735e439e8c1c145215801ca9ecfbf6b960ead5b2b59ad809475599f",
+      "transform": null,
+      "provisional": false,
+      "upstream": null
+    },
+    {
+      "path": "contracts/fixtures/connect/vectors/assertion-device-wrong-aud.json",
+      "source": "contracts/connect/vectors/assertion-device-wrong-aud.json",
+      "source_sha256": "a72585ebe81745a8c2b4426f948f73615a0f7dfe3761fbd131b011df88a83a36",
+      "sha256": "a72585ebe81745a8c2b4426f948f73615a0f7dfe3761fbd131b011df88a83a36",
       "transform": null,
       "provisional": false,
       "upstream": null

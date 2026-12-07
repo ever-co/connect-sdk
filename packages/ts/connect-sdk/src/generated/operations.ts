@@ -2,7 +2,7 @@
 // The client's operation table: one entry per operation of contracts/openapi/ever-platform.v1.yaml.
 
 /** The SDK version: the `User-Agent` names it (`ever-connect-sdk/<version> (<product>/<version>)`). */
-export const SDK_VERSION = "1.0.0-rc.8";
+export const SDK_VERSION = "1.0.0-rc.9";
 
 /** How an operation authenticates: none, the instance token, or the person's Ever ID token. */
 export type OperationAuth = 'none' | 'instance' | 'person';
@@ -90,7 +90,7 @@ export const OPERATIONS = {
     "row": 29,
     "integration": null,
     "rateLimit": "connect",
-    "status": "not_in_v1"
+    "status": "pinned"
   },
   "getConnectLegal": {
     "id": "getConnectLegal",
@@ -156,8 +156,8 @@ export const OPERATIONS = {
     ],
     "row": 29,
     "integration": null,
-    "rateLimit": "connect",
-    "status": "not_in_v1"
+    "rateLimit": null,
+    "status": "pinned"
   },
   "redeliverWebhook": {
     "id": "redeliverWebhook",
@@ -213,12 +213,12 @@ export const OPERATIONS = {
     ],
     "query": [],
     "auth": "instance",
-    "idempotencyKey": "required",
-    "linkHeader": "none",
+    "idempotencyKey": "none",
+    "linkHeader": "required",
     "conditional": false,
     "body": {
       "schema": {
-        "$ref": "#/components/schemas/InstallStatus"
+        "$ref": "#/components/schemas/InstallStatusReport"
       },
       "required": true
     },
@@ -228,7 +228,7 @@ export const OPERATIONS = {
     "row": 28,
     "integration": "marketplace_installs",
     "rateLimit": "instance",
-    "status": "not_in_v1"
+    "status": "pinned"
   },
   "getInstanceSelf": {
     "id": "getInstanceSelf",
@@ -281,7 +281,7 @@ export const OPERATIONS = {
     "query": [],
     "auth": "instance",
     "idempotencyKey": "required",
-    "linkHeader": "optional",
+    "linkHeader": "required",
     "conditional": false,
     "body": {
       "schema": {
@@ -295,7 +295,7 @@ export const OPERATIONS = {
     "row": 25,
     "integration": "billing_link",
     "rateLimit": "instance",
-    "status": "not_in_v1"
+    "status": "pinned"
   },
   "instanceGetConsentUrl": {
     "id": "instanceGetConsentUrl",
@@ -549,7 +549,7 @@ export const OPERATIONS = {
     "row": 34,
     "integration": "managed_operations",
     "rateLimit": "instance",
-    "status": "not_in_v1"
+    "status": "pinned"
   },
   "instanceListMirroredApps": {
     "id": "instanceListMirroredApps",
@@ -558,11 +558,12 @@ export const OPERATIONS = {
     "pathParams": [],
     "query": [
       "cursor",
-      "limit"
+      "limit",
+      "link"
     ],
     "auth": "instance",
     "idempotencyKey": "none",
-    "linkHeader": "none",
+    "linkHeader": "optional",
     "conditional": false,
     "body": null,
     "success": [
@@ -571,7 +572,7 @@ export const OPERATIONS = {
     "row": 15,
     "integration": "app_sync",
     "rateLimit": "instance",
-    "status": "not_in_v1"
+    "status": "pinned"
   },
   "instanceMirrorApps": {
     "id": "instanceMirrorApps",
@@ -581,7 +582,7 @@ export const OPERATIONS = {
     "query": [],
     "auth": "instance",
     "idempotencyKey": "none",
-    "linkHeader": "none",
+    "linkHeader": "optional",
     "conditional": false,
     "body": {
       "schema": {
@@ -595,7 +596,7 @@ export const OPERATIONS = {
     "row": 15,
     "integration": "app_sync",
     "rateLimit": "instance",
-    "status": "not_in_v1"
+    "status": "pinned"
   },
   "instanceGetOidcClient": {
     "id": "instanceGetOidcClient",
@@ -634,6 +635,25 @@ export const OPERATIONS = {
     },
     "success": [
       202
+    ],
+    "row": 14,
+    "integration": "ever_id_login",
+    "rateLimit": "instance",
+    "status": "pinned"
+  },
+  "instanceDeleteOidcClient": {
+    "id": "instanceDeleteOidcClient",
+    "method": "DELETE",
+    "path": "/v1/instances/me/oidc-client",
+    "pathParams": [],
+    "query": [],
+    "auth": "instance",
+    "idempotencyKey": "none",
+    "linkHeader": "none",
+    "conditional": false,
+    "body": null,
+    "success": [
+      204
     ],
     "row": 14,
     "integration": "ever_id_login",
@@ -728,7 +748,7 @@ export const OPERATIONS = {
     "row": 32,
     "integration": "provider_access",
     "rateLimit": "instance",
-    "status": "not_in_v1"
+    "status": "pinned"
   },
   "instanceReportProviderGrantStatus": {
     "id": "instanceReportProviderGrantStatus",
@@ -744,7 +764,7 @@ export const OPERATIONS = {
     "conditional": false,
     "body": {
       "schema": {
-        "$ref": "#/components/schemas/ProviderGrantStatus"
+        "$ref": "#/components/schemas/ProviderGrantStatusReport"
       },
       "required": true
     },
@@ -754,7 +774,7 @@ export const OPERATIONS = {
     "row": 32,
     "integration": "provider_access",
     "rateLimit": "instance",
-    "status": "not_in_v1"
+    "status": "pinned"
   },
   "instancePutPublicUrl": {
     "id": "instancePutPublicUrl",
@@ -892,7 +912,7 @@ export const OPERATIONS = {
     "row": 5,
     "integration": null,
     "rateLimit": "instance",
-    "status": "not_in_v1"
+    "status": "pinned"
   },
   "instanceGetLinkEntitlement": {
     "id": "instanceGetLinkEntitlement",
@@ -963,6 +983,30 @@ export const OPERATIONS = {
     "rateLimit": "instance",
     "status": "not_in_v1"
   },
+  "instanceListLinkMemberships": {
+    "id": "instanceListLinkMemberships",
+    "method": "GET",
+    "path": "/v1/instances/me/tenant-links/{link}/memberships",
+    "pathParams": [
+      "link"
+    ],
+    "query": [
+      "cursor",
+      "limit"
+    ],
+    "auth": "instance",
+    "idempotencyKey": "none",
+    "linkHeader": "none",
+    "conditional": false,
+    "body": null,
+    "success": [
+      200
+    ],
+    "row": 38,
+    "integration": null,
+    "rateLimit": "instance",
+    "status": "pinned"
+  },
   "instanceReportUsage": {
     "id": "instanceReportUsage",
     "method": "POST",
@@ -971,7 +1015,7 @@ export const OPERATIONS = {
     "query": [],
     "auth": "instance",
     "idempotencyKey": "required",
-    "linkHeader": "optional",
+    "linkHeader": "required",
     "conditional": false,
     "body": {
       "schema": {
@@ -985,7 +1029,7 @@ export const OPERATIONS = {
     "row": 27,
     "integration": "usage_reporting",
     "rateLimit": "instance",
-    "status": "not_in_v1"
+    "status": "pinned"
   },
   "instanceReportUsageReadings": {
     "id": "instanceReportUsageReadings",
@@ -1081,7 +1125,7 @@ export const OPERATIONS = {
     "row": 13,
     "integration": "counterparty_lookup",
     "rateLimit": "lookup",
-    "status": "not_in_v1"
+    "status": "pinned"
   },
   "getLookupSalt": {
     "id": "getLookupSalt",
@@ -1100,7 +1144,7 @@ export const OPERATIONS = {
     "row": 13,
     "integration": null,
     "rateLimit": "public-read",
-    "status": "not_in_v1"
+    "status": "pinned"
   },
   "getLookupTestVectors": {
     "id": "getLookupTestVectors",
@@ -1159,6 +1203,53 @@ export const OPERATIONS = {
     "rateLimit": null,
     "status": "pinned"
   },
+  "listOrganizationApps": {
+    "id": "listOrganizationApps",
+    "method": "GET",
+    "path": "/v1/orgs/{org}/apps",
+    "pathParams": [
+      "org"
+    ],
+    "query": [
+      "cursor",
+      "limit"
+    ],
+    "auth": "person",
+    "idempotencyKey": "none",
+    "linkHeader": "none",
+    "conditional": false,
+    "body": null,
+    "success": [
+      200
+    ],
+    "row": 37,
+    "integration": null,
+    "rateLimit": null,
+    "status": "pinned"
+  },
+  "listInstalls": {
+    "id": "listInstalls",
+    "method": "GET",
+    "path": "/v1/orgs/{org}/installs",
+    "pathParams": [
+      "org"
+    ],
+    "query": [
+      "state"
+    ],
+    "auth": "person",
+    "idempotencyKey": "none",
+    "linkHeader": "none",
+    "conditional": false,
+    "body": null,
+    "success": [
+      200
+    ],
+    "row": 36,
+    "integration": null,
+    "rateLimit": "person",
+    "status": "pinned"
+  },
   "putIntegrationState": {
     "id": "putIntegrationState",
     "method": "PUT",
@@ -1211,7 +1302,7 @@ export const OPERATIONS = {
     "row": 26,
     "integration": null,
     "rateLimit": "instance",
-    "status": "not_in_v1"
+    "status": "pinned"
   },
   "discoverSso": {
     "id": "discoverSso",
@@ -1232,7 +1323,7 @@ export const OPERATIONS = {
     "row": 24,
     "integration": null,
     "rateLimit": "public-availability",
-    "status": "not_in_v1"
+    "status": "pinned"
   },
   "ingestStatsReport": {
     "id": "ingestStatsReport",
@@ -1429,30 +1520,87 @@ export const REQUEST_SCHEMAS: { readonly [key: string]: unknown } = {
         "type": "string"
       },
       "BillingLinkCreate": {
-        "type": "object",
-        "description": "Reported by an Ever-operated instance under integration `billing_link` (declared field `tenant.stripeCustomerId` only).",
+        "additionalProperties": false,
+        "description": "What the installation reports: the declared field only.",
+        "properties": {
+          "customer_ref": {
+            "description": "The provider customer (`cus_…`).",
+            "type": "string"
+          },
+          "product_tenant_id": {
+            "description": "The product tenant: the tenant of the link in `Ever-Link-Id`.",
+            "type": "string"
+          }
+        },
         "required": [
           "product_tenant_id",
           "customer_ref"
         ],
+        "type": "object"
+      },
+      "CompletionUrls": {
         "additionalProperties": false,
+        "description": "URLs the product reports.",
         "properties": {
-          "product_tenant_id": {
-            "type": "string"
+          "api": {
+            "description": "The product's API.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
-          "customer_ref": {
-            "type": "string"
+          "app": {
+            "description": "The product's web app.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
-        }
+        },
+        "type": "object"
       },
       "ConnectKind": {
         "description": "The kind of deployment an installation is.",
         "enum": [
           "cloud",
           "self_hosted",
-          "works_app"
+          "works_app",
+          "app"
         ],
         "type": "string"
+      },
+      "ConnectPublicJwk": {
+        "description": "A connect key as a public JWK (RFC 8037): the public half of the Ed25519 key pair an installation\ngenerates. A private key (`d`) is refused. The platform assigns the key id: a `kid` sent here is\nignored, and the answer names the one to use.",
+        "properties": {
+          "crv": {
+            "description": "`Ed25519`.",
+            "example": "Ed25519",
+            "type": "string"
+          },
+          "kid": {
+            "description": "Ignored: the platform assigns the key id.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kty": {
+            "description": "`OKP`.",
+            "example": "OKP",
+            "type": "string"
+          },
+          "x": {
+            "description": "base64url (no padding) of the 32 public-key bytes.",
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kty",
+          "crv",
+          "x"
+        ],
+        "type": "object"
       },
       "ConsentInput": {
         "additionalProperties": false,
@@ -1507,61 +1655,76 @@ export const REQUEST_SCHEMAS: { readonly [key: string]: unknown } = {
         ]
       },
       "DeviceRequest": {
-        "type": "object",
-        "description": "Device-first connect; the instance shows the user code and polls for the token.",
+        "additionalProperties": false,
+        "description": "Device-first connect: the installation asks for a code with its own Ed25519 connect\nkey, shows the `user_code` to its operator, and polls `POST /v1/connect/token` until an owner\nor admin of an organization approves the code on app.ever.co `/connect`. The key is parked\nwith the code: only an assertion signed with it completes the connect. The body carries no\naddress or any other field outside this schema.",
+        "properties": {
+          "install_source": {
+            "description": "Where it was installed from, read from its environment (`self-hosted`, `ever.sh`,\n`partner:<slug>`, ...); never inferred.",
+            "example": "self-hosted",
+            "type": "string"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectKind",
+                "description": "Its kind (default `self_hosted`)."
+              }
+            ]
+          },
+          "product": {
+            "description": "The product the installation runs.",
+            "example": "gauzy",
+            "type": "string"
+          },
+          "public_jwk": {
+            "$ref": "#/components/schemas/ConnectPublicJwk",
+            "description": "Its connect key: an Ed25519 public JWK (`kty: OKP`, `crv: Ed25519`, `x`); the platform\nassigns its `kid`."
+          },
+          "serves_products": {
+            "description": "The products it serves besides its own (at most five).",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "Its version (`major.minor.patch[-suffix]`).",
+            "example": "96.1.0",
+            "type": "string"
+          }
+        },
         "required": [
           "product",
           "version",
           "install_source",
           "public_jwk"
         ],
-        "additionalProperties": false,
-        "properties": {
-          "product": {
-            "$ref": "#/components/schemas/ProductCode"
-          },
-          "version": {
-            "$ref": "#/components/schemas/SemVer"
-          },
-          "install_source": {
-            "$ref": "#/components/schemas/InstallSource"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "cloud",
-              "self_hosted",
-              "works_app"
-            ],
-            "default": "self_hosted"
-          },
-          "serves_products": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ProductCode"
-            }
-          },
-          "public_jwk": {
-            "$ref": "#/components/schemas/Jwk"
-          }
-        }
+        "type": "object"
       },
       "DeviceTokenRequest": {
-        "type": "object",
+        "additionalProperties": false,
+        "description": "One poll of the device-first connect (RFC 8628 section 3.4 with an RFC 7523 assertion): the\ndevice code and an assertion signed with the parked connect key, `iss = sub = <kid>` (the key\nid the platform assigns, the same as `kid` in the answer), `aud = <api origin>/v1/connect/token`,\n`device_code_hash` = base64url (no padding) of the SHA-256 of this device code, a random `jti`\n(used once), `iat`, and `exp` at most 300 s after `iat`. Sign a fresh assertion for every poll.",
+        "properties": {
+          "client_assertion": {
+            "description": "The signed assertion.",
+            "type": "string"
+          },
+          "device_code": {
+            "description": "The device code `POST /v1/connect/device` answered.",
+            "type": "string"
+          }
+        },
         "required": [
           "device_code",
           "client_assertion"
         ],
-        "additionalProperties": false,
-        "properties": {
-          "device_code": {
-            "type": "string"
-          },
-          "client_assertion": {
-            "type": "string",
-            "description": "RFC 7523 assertion signed by the key presented at `POST /v1/connect/device`."
-          }
-        }
+        "type": "object"
       },
       "FeedAck": {
         "additionalProperties": false,
@@ -1685,41 +1848,40 @@ export const REQUEST_SCHEMAS: { readonly [key: string]: unknown } = {
         ],
         "type": "object"
       },
-      "InstallSource": {
-        "type": "string",
-        "description": "How the instance was installed; set only through the template's environment, never by fingerprinting.",
-        "pattern": "^(cloud|self-hosted|ever\\.sh|works_app|desktop|partner:[a-z0-9-]{2,32})$",
-        "examples": [
-          "self-hosted",
-          "ever.sh",
-          "partner:railway"
-        ]
-      },
-      "InstallStatus": {
-        "type": "object",
-        "description": "Reported by the instance that performed an `instance_plugin` install.",
+      "InstallStatusReport": {
+        "additionalProperties": false,
+        "description": "`POST /v1/installs/{install}/status`: what the installation did with a plugin install.",
+        "properties": {
+          "detail": {
+            "description": "Why it failed: `checksum_mismatch`, `incompatible_version`, `installer_disabled`,\n`permission_denied` or `unknown`, optionally followed by a short note (at most 500\ncharacters in all; only the token is kept).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "external_ref": {
+            "description": "The installation's own reference to the installed plugin (at most 128 characters).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "`installing`, `installed`, `failed` or `removed`.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version installed (1 to 64 characters).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "required": [
           "state"
         ],
-        "additionalProperties": false,
-        "properties": {
-          "state": {
-            "type": "string",
-            "enum": [
-              "installing",
-              "installed",
-              "failed",
-              "removed"
-            ]
-          },
-          "detail": {
-            "type": "string",
-            "maxLength": 500
-          },
-          "external_ref": {
-            "type": "string"
-          }
-        }
+        "type": "object"
       },
       "InstanceAck": {
         "additionalProperties": false,
@@ -1835,88 +1997,65 @@ export const REQUEST_SCHEMAS: { readonly [key: string]: unknown } = {
         "type": "object"
       },
       "IntentComplete": {
-        "type": "object",
-        "description": "Callback from the product after a consented hand-off completed its part of the provisioning intent. Idempotent by `jti`.",
+        "additionalProperties": false,
+        "description": "A product's answer to a provision intent.",
+        "properties": {
+          "instance_id": {
+            "description": "The installation answering (the token's own).",
+            "type": "string"
+          },
+          "product_org_id": {
+            "description": "The product's organization.",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "product_tenant_id": {
+            "description": "The product's tenant (`none` with `refused`).",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "product_user_ref": {
+            "description": "The product user that owns the tenant (opaque).",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refusal_reason": {
+            "description": "Why it refused: a machine token (`^[a-z0-9_]{1,64}$`, `user_declined`); anything else is\nnot kept (a step's error holds no free text).",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result": {
+            "description": "`created`, `already_linked` or `refused`.",
+            "example": "created",
+            "type": "string"
+          },
+          "urls": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CompletionUrls",
+                "description": "The product's addresses."
+              }
+            ]
+          }
+        },
         "required": [
           "instance_id",
           "product_tenant_id",
           "result"
         ],
-        "additionalProperties": false,
-        "properties": {
-          "instance_id": {
-            "$ref": "#/components/schemas/Ulid"
-          },
-          "product_tenant_id": {
-            "type": "string"
-          },
-          "product_org_id": {
-            "type": "string"
-          },
-          "product_user_ref": {
-            "type": "string"
-          },
-          "urls": {
-            "type": "object",
-            "properties": {
-              "app": {
-                "type": "string",
-                "format": "uri"
-              },
-              "api": {
-                "type": "string",
-                "format": "uri"
-              }
-            }
-          },
-          "result": {
-            "type": "string",
-            "enum": [
-              "created",
-              "already_linked",
-              "refused"
-            ]
-          },
-          "refusal_reason": {
-            "type": "string",
-            "maxLength": 200
-          }
-        }
-      },
-      "Jwk": {
-        "type": "object",
-        "description": "Ed25519 public key in JWK form.",
-        "required": [
-          "kty",
-          "crv",
-          "x"
-        ],
-        "properties": {
-          "kty": {
-            "type": "string",
-            "const": "OKP"
-          },
-          "crv": {
-            "type": "string",
-            "const": "Ed25519"
-          },
-          "x": {
-            "type": "string",
-            "description": "base64url-encoded 32-byte public key."
-          },
-          "kid": {
-            "type": "string",
-            "description": "Key id. For instance keys `kid = base64url(sha256(pub)[0:8])`."
-          },
-          "use": {
-            "type": "string",
-            "const": "sig"
-          },
-          "alg": {
-            "type": "string",
-            "const": "EdDSA"
-          }
-        }
+        "type": "object"
       },
       "KeyRotate": {
         "additionalProperties": false,
@@ -1931,8 +2070,8 @@ export const REQUEST_SCHEMAS: { readonly [key: string]: unknown } = {
             "type": "string"
           },
           "public_jwk": {
-            "description": "The new Ed25519 public JWK (no installation may hold it yet, or have held it).",
-            "type": "object"
+            "$ref": "#/components/schemas/ConnectPublicJwk",
+            "description": "The new Ed25519 public JWK (no installation may hold it yet, or have held it)."
           }
         },
         "required": [
@@ -1943,87 +2082,142 @@ export const REQUEST_SCHEMAS: { readonly [key: string]: unknown } = {
         "type": "object"
       },
       "LookupRequest": {
-        "type": "object",
-        "description": "`hash = hex_lower(sha256(salt_bytes || \":\" || kind || \":\" || utf8(normalized)))`. Up to 100 hashes per query.",
+        "additionalProperties": false,
+        "description": "The request.",
+        "properties": {
+          "hashes": {
+            "description": "1 to 100 unique hashes, 64 lowercase hex characters each.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "salt_version": {
+            "description": "The salt version the hashes were made with.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
         "required": [
           "salt_version",
           "hashes"
         ],
-        "additionalProperties": false,
-        "properties": {
-          "salt_version": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "hashes": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 100,
-            "uniqueItems": true,
-            "items": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{64}$"
-            }
-          }
-        }
+        "type": "object"
       },
       "ManagedOperationResult": {
-        "type": "object",
-        "description": "What the instance reports for one operation. Status and size only; never file names, paths, URLs, log lines or backup content.",
+        "additionalProperties": false,
+        "description": "What the instance reports for one operation. Status and size only; never file names, paths,\nURLs, log lines or backup content.",
+        "properties": {
+          "artefact_ref": {
+            "description": "Opaque reference of the backup in the customer's own storage.",
+            "example": "bk-20261102-0100",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9._:-]{1,64}$",
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "The size of a backup or a health report, in bytes.",
+            "example": 734003200,
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ManagedResultStatus",
+            "description": "Where the operation stands."
+          },
+          "version": {
+            "description": "The product version after an update.",
+            "example": "0.751.0",
+            "maxLength": 32,
+            "pattern": "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}(-[0-9A-Za-z.]{1,16})?$",
+            "type": "string"
+          }
+        },
         "required": [
           "status"
         ],
-        "additionalProperties": false,
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "accepted",
-              "running",
-              "succeeded",
-              "failed"
-            ]
-          },
-          "version": {
-            "$ref": "#/components/schemas/SemVer"
-          },
-          "artefact_ref": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9._:-]{1,64}$",
-            "description": "Opaque reference of the backup in the customer's own storage."
-          },
-          "size_bytes": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 0
-          }
-        },
-        "examples": [
-          {
-            "status": "succeeded",
-            "artefact_ref": "bk-20261102-0100",
-            "size_bytes": 734003200
-          }
-        ]
+        "type": "object"
       },
-      "MeterKey": {
-        "type": "string",
-        "description": "The meter key set of the `ever.entitlement.v1` document. Credit balances are not meters; they are read from the ledger (`GET /v1/orgs/{org}/credits`).",
+      "ManagedResultStatus": {
+        "description": "What an installation reports about an operation.",
         "enum": [
-          "instances.connected",
-          "listings.published",
-          "members",
-          "apps.registered",
-          "webhooks.endpoints",
-          "api.requests",
-          "lookup.queries",
-          "lookup.hashes",
-          "employees.reported",
-          "stats.reports"
-        ]
+          "accepted",
+          "running",
+          "succeeded",
+          "failed"
+        ],
+        "type": "string"
       },
       "MirrorAppData": {
-        "type": "object",
+        "additionalProperties": false,
+        "description": "An app's fields. Repository addresses (`source_repos`) and repository names inside `lineage`\nare accepted and never stored.",
+        "properties": {
+          "base_kind": {
+            "description": "`none`, `ever` or `oss`.",
+            "type": "string"
+          },
+          "base_ref": {
+            "description": "What it is based on (`ever:gauzy`, `oss:calcom/cal.diy`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "`app` or `work`.",
+            "type": "string"
+          },
+          "lineage": {
+            "description": "How it started: only `blueprint.id`, `blueprint.version`, `relation`, `provisioned_by`,\n`app_spec_source` and `install_id` are stored.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The display name, at most 200 characters.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "product_org_id": {
+            "description": "The product organization the app belongs to, when the product has them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "product_tenant_id": {
+            "description": "The product tenant the app belongs to.",
+            "type": "string"
+          },
+          "slug": {
+            "description": "The product's slug, at most 128 characters.",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "source_repos": {
+            "description": "Accepted, never stored.",
+            "items": {
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "`draft`, `registered`, `building`, `live`, `paused`, `archived` or `deleted`, or the\nproduct's own `active` (read as `live`).",
+            "type": "string"
+          },
+          "work_kind": {
+            "description": "A Work's kind: `website`, `blog`, `directory`, `knowledge_base`, `awesome`, `company`,\n`store`, `campaign`, `default`, `repository`, `project` or `landing_page` (words are only\never added; another word answers `schema_violation`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "required": [
           "product_tenant_id",
           "kind",
@@ -2032,161 +2226,123 @@ export const REQUEST_SCHEMAS: { readonly [key: string]: unknown } = {
           "base_kind",
           "status"
         ],
-        "additionalProperties": false,
-        "properties": {
-          "product_tenant_id": {
-            "type": "string"
-          },
-          "product_org_id": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "app",
-              "work"
-            ]
-          },
-          "work_kind": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "name": {
-            "type": "string",
-            "maxLength": 200
-          },
-          "slug": {
-            "type": "string",
-            "maxLength": 128
-          },
-          "base_kind": {
-            "type": "string",
-            "enum": [
-              "none",
-              "ever",
-              "oss"
-            ]
-          },
-          "base_ref": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "draft",
-              "registered",
-              "building",
-              "live",
-              "paused",
-              "archived",
-              "deleted"
-            ]
-          },
-          "lineage": {
-            "type": "object"
-          },
-          "source_repos": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "role": {
-                  "type": "string"
-                },
-                "url": {
-                  "type": "string",
-                  "format": "uri"
-                }
-              }
-            }
-          }
-        }
+        "type": "object"
       },
       "MirrorBatch": {
-        "type": "object",
-        "description": "Identifier-and-status mirror pushed by the source product's Ever Connect outbox. <= 500 ops, <= 4 MiB. Per-item idempotency by `(external_id, external_version)`.",
+        "additionalProperties": false,
+        "description": "An identifier-and-status batch pushed by the source product's outbox: up to 500 operations and\n4 MiB. Each operation is idempotent by its `(external_id, external_version)`.",
+        "properties": {
+          "ops": {
+            "description": "The operations, applied in this order, each on its own.",
+            "items": {
+              "$ref": "#/components/schemas/MirrorOp"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
         "required": [
           "ops"
         ],
-        "additionalProperties": false,
-        "properties": {
-          "ops": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 500,
-            "items": {
-              "$ref": "#/components/schemas/MirrorOp"
-            }
-          }
-        }
+        "type": "object"
       },
       "MirrorDeploymentData": {
-        "type": "object",
-        "required": [
-          "target",
-          "managed_by",
-          "environment",
-          "status"
-        ],
         "additionalProperties": false,
+        "description": "A deployment's fields (an open vocabulary: `target`, `provider` and `shape` are\nstored as reported).",
         "properties": {
-          "target": {
+          "environment": {
+            "description": "`production` or `preview`.",
+            "type": "string"
+          },
+          "managed_by": {
+            "description": "`ever`, `customer` or `third_party`.",
             "type": "string"
           },
           "provider": {
+            "description": "The provider.",
             "type": [
               "string",
               "null"
             ]
           },
           "shape": {
+            "description": "The deploy shape.",
             "type": [
               "string",
               "null"
             ]
-          },
-          "managed_by": {
-            "type": "string",
-            "enum": [
-              "ever",
-              "customer",
-              "third_party"
-            ]
-          },
-          "environment": {
-            "type": "string",
-            "enum": [
-              "production",
-              "preview"
-            ]
-          },
-          "url": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uri"
           },
           "status": {
-            "type": "string",
-            "enum": [
-              "pending",
-              "ready",
-              "error",
-              "canceled",
-              "timeout",
-              "retired"
+            "description": "`pending`, `ready`, `error`, `canceled`, `timeout` or `retired`, or the product's own state\n(`READY`, `INITIALIZING`, ...).",
+            "type": "string"
+          },
+          "target": {
+            "description": "Where it runs.",
+            "type": "string"
+          },
+          "url": {
+            "description": "Its public address, when it has one: `http` or `https`, without credentials, a query or a\nfragment.",
+            "type": [
+              "string",
+              "null"
             ]
           }
-        }
+        },
+        "required": [
+          "target",
+          "managed_by",
+          "environment",
+          "status"
+        ],
+        "type": "object"
       },
       "MirrorOp": {
-        "type": "object",
+        "additionalProperties": false,
+        "description": "One operation.",
+        "properties": {
+          "app_external_id": {
+            "description": "The app's external id: required for `kind: deployment`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MirrorOpData",
+                "description": "What an upsert sets; a delete carries none."
+              }
+            ]
+          },
+          "external_id": {
+            "description": "The product's id of the app or deployment: letters, digits and `._:-`, at most 64\ncharacters (what the events carry).",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "external_version": {
+            "description": "Monotonic per external id; a lower or equal version answers `ignored_stale`.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MirrorSubject",
+            "description": "`app` or `deployment`."
+          },
+          "occurred_at": {
+            "description": "When the change happened in the product.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "op": {
+            "$ref": "#/components/schemas/MirrorOpKind",
+            "description": "`upsert` or `delete`."
+          }
+        },
         "required": [
           "op",
           "kind",
@@ -2194,49 +2350,36 @@ export const REQUEST_SCHEMAS: { readonly [key: string]: unknown } = {
           "external_version",
           "occurred_at"
         ],
-        "additionalProperties": false,
-        "properties": {
-          "op": {
-            "type": "string",
-            "enum": [
-              "upsert",
-              "delete"
-            ]
+        "type": "object"
+      },
+      "MirrorOpData": {
+        "description": "An upsert's fields, by the operation's `kind`.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/MirrorAppData",
+            "description": "For `kind: app`."
           },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "app",
-              "deployment"
-            ]
-          },
-          "external_id": {
-            "type": "string",
-            "maxLength": 128
-          },
-          "external_version": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Monotonic per external id; a lower or equal version is `ignored_stale`."
-          },
-          "occurred_at": {
-            "$ref": "#/components/schemas/Timestamp"
-          },
-          "app_external_id": {
-            "type": "string",
-            "description": "Required for `kind: deployment`."
-          },
-          "data": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/MirrorAppData"
-              },
-              {
-                "$ref": "#/components/schemas/MirrorDeploymentData"
-              }
-            ]
+          {
+            "$ref": "#/components/schemas/MirrorDeploymentData",
+            "description": "For `kind: deployment`."
           }
-        }
+        ]
+      },
+      "MirrorOpKind": {
+        "description": "What an operation does.",
+        "enum": [
+          "upsert",
+          "delete"
+        ],
+        "type": "string"
+      },
+      "MirrorSubject": {
+        "description": "What an operation is about.",
+        "enum": [
+          "app",
+          "deployment"
+        ],
+        "type": "string"
       },
       "OidcClientRequest": {
         "additionalProperties": false,
@@ -2361,43 +2504,31 @@ export const REQUEST_SCHEMAS: { readonly [key: string]: unknown } = {
         ],
         "type": "object"
       },
-      "ProductCode": {
-        "type": "string",
-        "description": "The Ever product a record belongs to. `demand` is listed with status `soon` and accepts no connections.",
-        "enum": [
-          "gauzy",
-          "teams",
-          "works",
-          "rec",
-          "traduora",
-          "demand"
-        ]
-      },
-      "ProviderGrantStatus": {
-        "type": "object",
+      "ProviderGrantStatusReport": {
+        "additionalProperties": false,
+        "description": "What the installation did.",
+        "properties": {
+          "grant_id": {
+            "description": "The grant (as in the path).",
+            "type": "string"
+          },
+          "product_user_ref": {
+            "description": "The product's own user (required with `accepted`; never a name or an address).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "`accepted`, `declined`, `revoked` or `expired`.",
+            "type": "string"
+          }
+        },
         "required": [
           "grant_id",
           "status"
         ],
-        "additionalProperties": false,
-        "properties": {
-          "grant_id": {
-            "$ref": "#/components/schemas/Ulid"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "accepted",
-              "declined",
-              "revoked",
-              "expired"
-            ]
-          },
-          "product_user_ref": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9._:-]{1,128}$"
-          }
-        }
+        "type": "object"
       },
       "PublicUrlPut": {
         "additionalProperties": false,
@@ -2439,13 +2570,13 @@ export const REQUEST_SCHEMAS: { readonly [key: string]: unknown } = {
             ]
           },
           "product": {
-            "description": "The product the installation runs.",
+            "description": "The product the installation runs; an App connects as `app:<app id>` with `kind: app`\nwhere Apps connect.",
             "example": "gauzy",
             "type": "string"
           },
           "public_jwk": {
-            "description": "Its connect key: an Ed25519 public JWK (`kty: OKP`, `crv: Ed25519`, `x`).",
-            "type": "object"
+            "$ref": "#/components/schemas/ConnectPublicJwk",
+            "description": "Its connect key: an Ed25519 public JWK (`kty: OKP`, `crv: Ed25519`, `x`)."
           },
           "return_origins": {
             "description": "The origins (`https://host[:port]`; plain `http` only on `localhost`, `127.0.0.1` or\n`[::1]`) the installation's consent links may return to, at most four. Only a digest of\neach is kept, never the address; a consent link naming another host is refused. Absent or\nempty: the installation's consent links carry no return address. A reconnect replaces\nthem when it names any.",
@@ -2525,12 +2656,6 @@ export const REQUEST_SCHEMAS: { readonly [key: string]: unknown } = {
           }
         },
         "type": "object"
-      },
-      "SemVer": {
-        "type": "string",
-        "description": "Product version string as reported by the instance.",
-        "pattern": "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}(-[0-9A-Za-z.]{1,16})?$",
-        "maxLength": 32
       },
       "StatsLinkCreate": {
         "additionalProperties": false,
@@ -2627,23 +2752,19 @@ export const REQUEST_SCHEMAS: { readonly [key: string]: unknown } = {
         "type": "object"
       },
       "TenantLinkRekey": {
-        "type": "object",
-        "description": "Re-key an installation-wide tenant link to one product organization, once the product gained organizations (Ever Traduora - the `*` link becomes the id of the default organization).",
+        "additionalProperties": false,
+        "description": "The one product organization the installation-wide link becomes.",
+        "properties": {
+          "product_tenant_id": {
+            "description": "The product organization's id (letters, digits and `._:-`; never `*`).",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
         "required": [
           "product_tenant_id"
         ],
-        "additionalProperties": false,
-        "properties": {
-          "product_tenant_id": {
-            "type": "string",
-            "maxLength": 128
-          }
-        },
-        "examples": [
-          {
-            "product_tenant_id": "5b0c2f7e-2d1a-4c3b-9e8f-0a1b2c3d4e5f"
-          }
-        ]
+        "type": "object"
       },
       "TestDelivery": {
         "additionalProperties": false,
@@ -2701,6 +2822,38 @@ export const REQUEST_SCHEMAS: { readonly [key: string]: unknown } = {
           "01JC5R7Y6K1M9E0V3Q2A8XW4TB"
         ]
       },
+      "UsageItem": {
+        "additionalProperties": false,
+        "description": "One count.",
+        "properties": {
+          "meter_key": {
+            "description": "A meter an installation may report (`employees.reported`, `stats.reports`).",
+            "example": "employees.reported",
+            "type": "string"
+          },
+          "period": {
+            "description": "`YYYY-MM` or `YYYY-MM-DD`.",
+            "example": "2026-11",
+            "type": "string"
+          },
+          "product_tenant_id": {
+            "description": "The product tenant, when sent: it must be the tenant of the link in `Ever-Link-Id`.",
+            "type": "string"
+          },
+          "quantity": {
+            "description": "The count.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "meter_key",
+          "quantity",
+          "period"
+        ],
+        "type": "object"
+      },
       "UsageReadings": {
         "type": "object",
         "description": "Push alternative to the pull probe (integration `usage_reporting`).",
@@ -2749,45 +2902,21 @@ export const REQUEST_SCHEMAS: { readonly [key: string]: unknown } = {
         }
       },
       "UsageReport": {
-        "type": "object",
-        "description": "Instance-reported meters (integration `usage_reporting`). Only meters listed in the consented configuration are accepted; anything else answers 422.",
+        "additionalProperties": false,
+        "description": "What an installation reports: counts, never a name or an identifier of a person.",
+        "properties": {
+          "items": {
+            "description": "1 to 100 counts.",
+            "items": {
+              "$ref": "#/components/schemas/UsageItem"
+            },
+            "type": "array"
+          }
+        },
         "required": [
           "items"
         ],
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 100,
-            "items": {
-              "type": "object",
-              "required": [
-                "meter_key",
-                "quantity",
-                "period"
-              ],
-              "additionalProperties": false,
-              "properties": {
-                "meter_key": {
-                  "$ref": "#/components/schemas/MeterKey"
-                },
-                "quantity": {
-                  "type": "integer",
-                  "format": "int64",
-                  "minimum": 0
-                },
-                "period": {
-                  "type": "string",
-                  "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?$"
-                },
-                "product_tenant_id": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        }
+        "type": "object"
       },
       "WebhookCreate": {
         "additionalProperties": false,

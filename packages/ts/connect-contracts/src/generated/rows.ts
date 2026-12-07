@@ -168,7 +168,7 @@ export const ROWS: readonly OutboundCallRow[] = [
         "method": "PATCH",
         "path": "/v1/instances/me/tenant-links/{link}",
         "operation_id": "instanceRekeyTenantLink",
-        "status": "not_in_v1"
+        "status": "pinned"
       }
     ],
     "trigger": "an organization admin submits a link code, removes a link, or a single-organization product moves its link to a new organization id",
@@ -429,7 +429,7 @@ export const ROWS: readonly OutboundCallRow[] = [
         "method": "GET",
         "path": "/v1/lookup/salt",
         "operation_id": "getLookupSalt",
-        "status": "not_in_v1"
+        "status": "pinned"
       },
       {
         "method": "GET",
@@ -441,7 +441,7 @@ export const ROWS: readonly OutboundCallRow[] = [
         "method": "POST",
         "path": "/v1/lookup",
         "operation_id": "lookupCounterparties",
-        "status": "not_in_v1"
+        "status": "pinned"
       }
     ],
     "trigger": "daily salt refresh; a user clicks Check on Ever Platform on a contact",
@@ -474,17 +474,24 @@ export const ROWS: readonly OutboundCallRow[] = [
         "path": "/v1/instances/me/oidc-client",
         "operation_id": "instanceGetOidcClient",
         "status": "pinned"
+      },
+      {
+        "method": "DELETE",
+        "path": "/v1/instances/me/oidc-client",
+        "operation_id": "instanceDeleteOidcClient",
+        "status": "pinned"
       }
     ],
-    "trigger": "integration ever_id_login enabled; then a status read until the client is ready",
+    "trigger": "integration ever_id_login enabled; then a status read until the client is ready; a DELETE when the installation turns its sign-in client off",
     "payload": "redirect_uri, logout_uri (the sign-in callback and back-channel logout addresses); the answer carries the client id and, once, the client secret",
     "cadence": "once per installation (one client serves every linked organization), then a read every few seconds until ready",
-    "disable": "disable ever_id_login (the client is removed on the Ever Platform side)",
+    "disable": "disable ever_id_login, or DELETE the client (either way the client is switched off on the Ever Platform side; asking again issues a new secret)",
     "products": [
       "gauzy",
       "works",
       "rec",
-      "traduora"
+      "traduora",
+      "app"
     ],
     "phase": 2
   },
@@ -494,20 +501,20 @@ export const ROWS: readonly OutboundCallRow[] = [
     "module": "connect",
     "group": "integration",
     "integration": "app_sync",
-    "auth": "instance token",
-    "availability": "not_in_v1",
+    "auth": "instance token; Ever-Link-Id optional (the tenant link the batch or the read is for)",
+    "availability": "v1",
     "endpoints": [
       {
         "method": "POST",
         "path": "/v1/instances/me/mirror/apps",
         "operation_id": "instanceMirrorApps",
-        "status": "not_in_v1"
+        "status": "pinned"
       },
       {
         "method": "GET",
         "path": "/v1/instances/me/mirror/apps",
         "operation_id": "instanceListMirroredApps",
-        "status": "not_in_v1"
+        "status": "pinned"
       }
     ],
     "trigger": "integration app_sync enabled and an app or deployment changes; nightly reconciliation",
@@ -614,7 +621,8 @@ export const ROWS: readonly OutboundCallRow[] = [
       "teams",
       "works",
       "rec",
-      "traduora"
+      "traduora",
+      "app"
     ],
     "phase": 2
   },
@@ -640,7 +648,7 @@ export const ROWS: readonly OutboundCallRow[] = [
         "status": "pinned"
       }
     ],
-    "trigger": "a user of the installation links or unlinks Ever ID; a one-time sync of links that existed before the installation connected",
+    "trigger": "a user of the installation links or unlinks Ever ID; a one-time sync of links that existed before the installation connected. A link is accepted only for an Ever ID that signed in through this installation's own Ever ID client (otherwise `422 subject_unknown`, nothing stored), so report it after that sign-in",
     "payload": "product_user_ref (the product's user id), identity_issuer, identity_subject, link_method, product_tenant_id?, product_org_id?, tenant_link_id?, display_name? of the tenant; never an e-mail or a person's name",
     "cadence": "on action",
     "disable": "disable ever_id_login",
@@ -648,7 +656,8 @@ export const ROWS: readonly OutboundCallRow[] = [
       "gauzy",
       "works",
       "rec",
-      "traduora"
+      "traduora",
+      "app"
     ],
     "phase": 2
   },
@@ -731,7 +740,8 @@ export const ROWS: readonly OutboundCallRow[] = [
       "gauzy",
       "works",
       "rec",
-      "traduora"
+      "traduora",
+      "app"
     ],
     "phase": 2
   },
@@ -765,7 +775,8 @@ export const ROWS: readonly OutboundCallRow[] = [
       "gauzy",
       "works",
       "rec",
-      "traduora"
+      "traduora",
+      "app"
     ],
     "phase": 2
   },
@@ -776,13 +787,13 @@ export const ROWS: readonly OutboundCallRow[] = [
     "group": "sign_in",
     "integration": null,
     "auth": "none",
-    "availability": "not_in_v1",
+    "availability": "v1",
     "endpoints": [
       {
         "method": "GET",
         "path": "/v1/sso/discover",
         "operation_id": "discoverSso",
-        "status": "not_in_v1"
+        "status": "pinned"
       }
     ],
     "trigger": "a user picks Sign in with your company",
@@ -804,13 +815,13 @@ export const ROWS: readonly OutboundCallRow[] = [
     "group": "integration",
     "integration": "billing_link",
     "auth": "instance token and Ever-Link-Id",
-    "availability": "not_in_v1",
+    "availability": "v1",
     "endpoints": [
       {
         "method": "POST",
         "path": "/v1/instances/me/billing-links",
         "operation_id": "instanceCreateBillingLink",
-        "status": "not_in_v1"
+        "status": "pinned"
       }
     ],
     "trigger": "integration billing_link enabled (installations Ever operates only)",
@@ -829,13 +840,13 @@ export const ROWS: readonly OutboundCallRow[] = [
     "group": "connection",
     "integration": null,
     "auth": "instance token",
-    "availability": "not_in_v1",
+    "availability": "v1",
     "endpoints": [
       {
         "method": "POST",
         "path": "/v1/provision-intents/{jti}/complete",
         "operation_id": "completeProvisionIntent",
-        "status": "not_in_v1"
+        "status": "pinned"
       }
     ],
     "trigger": "a provisioning hand-off the person confirmed on a product screen",
@@ -857,13 +868,13 @@ export const ROWS: readonly OutboundCallRow[] = [
     "group": "integration",
     "integration": "usage_reporting",
     "auth": "instance token and Ever-Link-Id",
-    "availability": "not_in_v1",
+    "availability": "v1",
     "endpoints": [
       {
         "method": "POST",
         "path": "/v1/instances/me/usage",
         "operation_id": "instanceReportUsage",
-        "status": "not_in_v1"
+        "status": "pinned"
       },
       {
         "method": "POST",
@@ -888,14 +899,14 @@ export const ROWS: readonly OutboundCallRow[] = [
     "module": "connect",
     "group": "integration",
     "integration": "marketplace_installs",
-    "auth": "instance token",
-    "availability": "not_in_v1",
+    "auth": "instance token and Ever-Link-Id (the tenant link the install acts for)",
+    "availability": "v1",
     "endpoints": [
       {
         "method": "POST",
         "path": "/v1/installs/{install}/status",
         "operation_id": "instanceReportInstallStatus",
-        "status": "not_in_v1"
+        "status": "pinned"
       }
     ],
     "trigger": "an install request picked from apps.ever.co was handled by the installation's plugin installer",
@@ -915,19 +926,19 @@ export const ROWS: readonly OutboundCallRow[] = [
     "group": "connection",
     "integration": null,
     "auth": "none (device start); device code and client assertion (token poll)",
-    "availability": "not_in_v1",
+    "availability": "v1",
     "endpoints": [
       {
         "method": "POST",
         "path": "/v1/connect/device",
         "operation_id": "connectDevice",
-        "status": "not_in_v1"
+        "status": "pinned"
       },
       {
         "method": "POST",
         "path": "/v1/connect/token",
         "operation_id": "connectDeviceToken",
-        "status": "not_in_v1"
+        "status": "pinned"
       }
     ],
     "trigger": "the operator chooses Show a code instead",
@@ -1041,19 +1052,19 @@ export const ROWS: readonly OutboundCallRow[] = [
     "group": "integration",
     "integration": "provider_access",
     "auth": "instance token",
-    "availability": "not_in_v1",
+    "availability": "v1",
     "endpoints": [
       {
         "method": "GET",
         "path": "/v1/instances/me/provider-grants/{grant}",
         "operation_id": "instanceGetProviderGrant",
-        "status": "not_in_v1"
+        "status": "pinned"
       },
       {
         "method": "POST",
         "path": "/v1/instances/me/provider-grants/{grant}/status",
         "operation_id": "instanceReportProviderGrantStatus",
-        "status": "not_in_v1"
+        "status": "pinned"
       }
     ],
     "trigger": "a provider access notice arrived on the event feed and was handled",
@@ -1102,13 +1113,13 @@ export const ROWS: readonly OutboundCallRow[] = [
     "group": "integration",
     "integration": "managed_operations",
     "auth": "instance token",
-    "availability": "not_in_v1",
+    "availability": "v1",
     "endpoints": [
       {
         "method": "POST",
         "path": "/v1/instances/me/managed-operations/{operation}/result",
         "operation_id": "instanceReportManagedOperationResult",
-        "status": "not_in_v1"
+        "status": "pinned"
       }
     ],
     "trigger": "the product's executor finished an operation an owner or admin requested, with the managed_operations integration consented and the operator's local opt-in",
@@ -1149,6 +1160,84 @@ export const ROWS: readonly OutboundCallRow[] = [
       "works",
       "rec",
       "traduora"
+    ],
+    "phase": 2
+  },
+  {
+    "row": 36,
+    "title": "App Launcher: the organization's installs",
+    "module": "connect",
+    "group": "launcher",
+    "integration": null,
+    "auth": "the signed-in person's Ever ID token, exchanged by the product's server for the apps:read scope (read-only; answers only for an organization the person belongs to)",
+    "availability": "v1",
+    "endpoints": [
+      {
+        "method": "GET",
+        "path": "/v1/orgs/{org}/installs",
+        "operation_id": "listInstalls",
+        "status": "pinned"
+      }
+    ],
+    "trigger": "the person opens the App Launcher while signed in with Ever ID in an organization linked to Ever Platform",
+    "payload": "none (read)",
+    "cadence": "when the person opens the App Launcher; at most once a minute per organization and person (cached)",
+    "disable": "leave the product's App Launcher switch off",
+    "products": [
+      "gauzy",
+      "teams"
+    ],
+    "phase": 4
+  },
+  {
+    "row": 37,
+    "title": "App Launcher: the organization's apps",
+    "module": "connect",
+    "group": "launcher",
+    "integration": null,
+    "auth": "the signed-in person's Ever ID token, exchanged by the product's server for the apps:read scope (read-only; answers only for an organization the person belongs to)",
+    "availability": "v1",
+    "endpoints": [
+      {
+        "method": "GET",
+        "path": "/v1/orgs/{org}/apps",
+        "operation_id": "listOrganizationApps",
+        "status": "pinned"
+      }
+    ],
+    "trigger": "the person opens the App Launcher while signed in with Ever ID in an organization linked to Ever Platform",
+    "payload": "none (read)",
+    "cadence": "when the person opens the App Launcher; at most once a minute per organization and person (cached)",
+    "disable": "leave the product's App Launcher switch off",
+    "products": [
+      "gauzy",
+      "teams"
+    ],
+    "phase": 4
+  },
+  {
+    "row": 38,
+    "title": "Membership resync",
+    "module": "connect",
+    "group": "session",
+    "integration": null,
+    "auth": "instance token",
+    "availability": "v1",
+    "endpoints": [
+      {
+        "method": "GET",
+        "path": "/v1/instances/me/tenant-links/{link}/memberships",
+        "operation_id": "instanceListLinkMemberships",
+        "status": "pinned"
+      }
+    ],
+    "trigger": "the event feed answered `410 resync_required` (the membership events in between are gone), and at each start, while the product's membership sync is on",
+    "payload": "none (read; `limit` and `cursor` only)",
+    "cadence": "once per resync: every page of each active tenant link, up to 100 members a page",
+    "disable": "leave EVER_CONNECT_MEMBERSHIP_SYNC_ENABLED off",
+    "products": [
+      "gauzy",
+      "works"
     ],
     "phase": 2
   }
@@ -1684,6 +1773,11 @@ export const ROW_COVERAGE: readonly RowCoverage[] = [
         "documented": true
       },
       {
+        "status": 422,
+        "code": "validation_failed",
+        "documented": true
+      },
+      {
         "status": 429,
         "code": "rate_limited",
         "documented": true
@@ -1707,6 +1801,14 @@ export const ROW_COVERAGE: readonly RowCoverage[] = [
         "path": "/v1/instances/me/oidc-client",
         "success": [
           200
+        ]
+      },
+      {
+        "operation_id": "instanceDeleteOidcClient",
+        "method": "DELETE",
+        "path": "/v1/instances/me/oidc-client",
+        "success": [
+          204
         ]
       }
     ],
@@ -1772,6 +1874,11 @@ export const ROW_COVERAGE: readonly RowCoverage[] = [
       {
         "status": 413,
         "code": "payload_too_large",
+        "documented": true
+      },
+      {
+        "status": 422,
+        "code": "validation_failed",
         "documented": true
       }
     ]
@@ -2152,18 +2259,28 @@ export const ROW_COVERAGE: readonly RowCoverage[] = [
     ],
     "errors": [
       {
+        "status": 403,
+        "code": "forbidden_role",
+        "documented": true
+      },
+      {
         "status": 404,
         "code": "not_found",
         "documented": true
       },
       {
         "status": 409,
-        "code": "illegal_transition",
+        "code": "intent_consumed",
         "documented": true
       },
       {
         "status": 410,
-        "code": "gone",
+        "code": "intent_expired",
+        "documented": true
+      },
+      {
+        "status": 422,
+        "code": "product_mismatch",
         "documented": true
       },
       {
@@ -2243,6 +2360,11 @@ export const ROW_COVERAGE: readonly RowCoverage[] = [
         "status": 409,
         "code": "illegal_transition",
         "documented": true
+      },
+      {
+        "status": 422,
+        "code": "validation_failed",
+        "documented": true
       }
     ]
   },
@@ -2283,9 +2405,14 @@ export const ROW_COVERAGE: readonly RowCoverage[] = [
         "documented": true
       },
       {
+        "status": 401,
+        "code": "invalid_client",
+        "documented": true
+      },
+      {
         "status": 409,
         "code": "key_mismatch",
-        "documented": false
+        "documented": true
       },
       {
         "status": 422,
@@ -2462,6 +2589,11 @@ export const ROW_COVERAGE: readonly RowCoverage[] = [
         "status": 409,
         "code": "illegal_transition",
         "documented": true
+      },
+      {
+        "status": 409,
+        "code": "grant_not_accepted",
+        "documented": true
       }
     ]
   },
@@ -2611,6 +2743,91 @@ export const ROW_COVERAGE: readonly RowCoverage[] = [
       {
         "status": 503,
         "code": "realtime_busy",
+        "documented": true
+      }
+    ]
+  },
+  {
+    "row": 36,
+    "operations": [
+      {
+        "operation_id": "listInstalls",
+        "method": "GET",
+        "path": "/v1/orgs/{org}/installs",
+        "success": [
+          200
+        ]
+      }
+    ],
+    "errors": [
+      {
+        "status": 401,
+        "code": "unauthorized",
+        "documented": true
+      },
+      {
+        "status": 404,
+        "code": "not_found",
+        "documented": true
+      }
+    ]
+  },
+  {
+    "row": 37,
+    "operations": [
+      {
+        "operation_id": "listOrganizationApps",
+        "method": "GET",
+        "path": "/v1/orgs/{org}/apps",
+        "success": [
+          200
+        ]
+      }
+    ],
+    "errors": [
+      {
+        "status": 404,
+        "code": "not_found",
+        "documented": true
+      }
+    ]
+  },
+  {
+    "row": 38,
+    "operations": [
+      {
+        "operation_id": "instanceListLinkMemberships",
+        "method": "GET",
+        "path": "/v1/instances/me/tenant-links/{link}/memberships",
+        "success": [
+          200
+        ]
+      }
+    ],
+    "errors": [
+      {
+        "status": 403,
+        "code": "instance_pending_approval",
+        "documented": true
+      },
+      {
+        "status": 403,
+        "code": "instance_disconnected",
+        "documented": true
+      },
+      {
+        "status": 404,
+        "code": "not_found",
+        "documented": true
+      },
+      {
+        "status": 404,
+        "code": "module_disabled",
+        "documented": true
+      },
+      {
+        "status": 422,
+        "code": "validation_failed",
         "documented": true
       }
     ]

@@ -61,6 +61,9 @@ export const DEFAULT_CONFIG = {
     claimed_hashes: [],
   },
   people: [{ issuer: 'https://auth.ever.co', subject: '275396402232829475', person_id: '01JMQCKPERS0N00000000000P1', org_role: 'owner' }],
+  // The Ever ID issuer the mock serves (OpenID Connect, for the sign-in client of row 14): null is
+  // the mock's own address with `/idp`, https when it listens with TLS (see server.mjs).
+  ever_id: { issuer: null },
   limits: {
     wrong_codes_per_hour: 10,
     wrong_link_codes_per_address_hour: 100,
@@ -80,10 +83,12 @@ export const DEFAULT_CONFIG = {
   // legal_unavailable: no terms published (legal texts 503, no consent recorded: 503);
   // consent_links_unavailable: consent links not configured (503); realtime_disabled: the live
   // stream is off (503), realtime_busy: the replica is full (503), too_many_streams: the caller
-  // holds as many streams as it may (429).
+  // holds as many streams as it may (429); memberships_module_disabled: the deployment sends no
+  // membership events, so a link's member list answers 404 module_disabled.
   faults: {
     keys_unavailable: false,
     webhooks_module_disabled: false,
+    memberships_module_disabled: false,
     revoke_credential_at_call: null,
     connect_issuance_off: false,
     legal_unavailable: false,
@@ -124,6 +129,8 @@ export class MockState {
     this.jti = new Map();
     this.wrongCodes = new Map();
     this.devices = new Map();
+    // Device poll assertion ids already used, per parked key (`<kid>|<jti>`).
+    this.deviceJtis = new Set();
     this.statsPins = new Map();
     this.heldKeys = new Set();
     this.statsReports = [];
@@ -133,6 +140,11 @@ export class MockState {
     this.installs = new Map();
     this.grants = new Map();
     this.operations = new Map();
+    // The members an organization's tenant links answer (row 38), per organization id, once seeded.
+    this.memberships = new Map();
+    // The Ever ID issuer: authorization codes not yet exchanged, and every sign-in it completed
+    // through an installation's own client ({instance_id, client_id, subject, at}).
+    this.everId = { codes: new Map(), signIns: [] };
     this.faults = structuredClone(this.config.faults);
     this.keyGeneration = 1;
     this.keysRotatedAt = null;

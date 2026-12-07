@@ -524,6 +524,11 @@
           "documented": true
         },
         {
+          "status": 422,
+          "code": "validation_failed",
+          "documented": true
+        },
+        {
           "status": 429,
           "code": "rate_limited",
           "documented": true
@@ -547,6 +552,14 @@
           "path": "/v1/instances/me/oidc-client",
           "success": [
             200
+          ]
+        },
+        {
+          "operation_id": "instanceDeleteOidcClient",
+          "method": "DELETE",
+          "path": "/v1/instances/me/oidc-client",
+          "success": [
+            204
           ]
         }
       ],
@@ -612,6 +625,11 @@
         {
           "status": 413,
           "code": "payload_too_large",
+          "documented": true
+        },
+        {
+          "status": 422,
+          "code": "validation_failed",
           "documented": true
         }
       ]
@@ -992,18 +1010,28 @@
       ],
       "errors": [
         {
+          "status": 403,
+          "code": "forbidden_role",
+          "documented": true
+        },
+        {
           "status": 404,
           "code": "not_found",
           "documented": true
         },
         {
           "status": 409,
-          "code": "illegal_transition",
+          "code": "intent_consumed",
           "documented": true
         },
         {
           "status": 410,
-          "code": "gone",
+          "code": "intent_expired",
+          "documented": true
+        },
+        {
+          "status": 422,
+          "code": "product_mismatch",
           "documented": true
         },
         {
@@ -1083,6 +1111,11 @@
           "status": 409,
           "code": "illegal_transition",
           "documented": true
+        },
+        {
+          "status": 422,
+          "code": "validation_failed",
+          "documented": true
         }
       ]
     },
@@ -1123,9 +1156,14 @@
           "documented": true
         },
         {
+          "status": 401,
+          "code": "invalid_client",
+          "documented": true
+        },
+        {
           "status": 409,
           "code": "key_mismatch",
-          "documented": false
+          "documented": true
         },
         {
           "status": 422,
@@ -1302,6 +1340,11 @@
           "status": 409,
           "code": "illegal_transition",
           "documented": true
+        },
+        {
+          "status": 409,
+          "code": "grant_not_accepted",
+          "documented": true
         }
       ]
     },
@@ -1451,6 +1494,91 @@
         {
           "status": 503,
           "code": "realtime_busy",
+          "documented": true
+        }
+      ]
+    },
+    {
+      "row": 36,
+      "operations": [
+        {
+          "operation_id": "listInstalls",
+          "method": "GET",
+          "path": "/v1/orgs/{org}/installs",
+          "success": [
+            200
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "status": 401,
+          "code": "unauthorized",
+          "documented": true
+        },
+        {
+          "status": 404,
+          "code": "not_found",
+          "documented": true
+        }
+      ]
+    },
+    {
+      "row": 37,
+      "operations": [
+        {
+          "operation_id": "listOrganizationApps",
+          "method": "GET",
+          "path": "/v1/orgs/{org}/apps",
+          "success": [
+            200
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "status": 404,
+          "code": "not_found",
+          "documented": true
+        }
+      ]
+    },
+    {
+      "row": 38,
+      "operations": [
+        {
+          "operation_id": "instanceListLinkMemberships",
+          "method": "GET",
+          "path": "/v1/instances/me/tenant-links/{link}/memberships",
+          "success": [
+            200
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "status": 403,
+          "code": "instance_pending_approval",
+          "documented": true
+        },
+        {
+          "status": 403,
+          "code": "instance_disconnected",
+          "documented": true
+        },
+        {
+          "status": 404,
+          "code": "not_found",
+          "documented": true
+        },
+        {
+          "status": 404,
+          "code": "module_disabled",
+          "documented": true
+        },
+        {
+          "status": 422,
+          "code": "validation_failed",
           "documented": true
         }
       ]

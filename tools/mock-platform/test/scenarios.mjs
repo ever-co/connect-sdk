@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fromB64url, instanceKid, sha256Hex, signBytes } from '../src/crypto.mjs';
+import { b64url, fromB64url, instanceKid, sha256, sha256Hex, signBytes } from '../src/crypto.mjs';
 import { signStatsLinkStatement, testKey } from '../src/keys.mjs';
 import { ISSUER } from './helpers.mjs';
 
@@ -211,6 +211,32 @@ export const OK = {
     if (!ready.body.client_secret || again.body.client_secret) throw new Error('the secret must be answered once');
     return ready;
   },
+  instanceDeleteOidcClient: async (env) => {
+    const c = await connected(env, { enable: ['ever_id_login'] });
+    const nothing = await env.call('DELETE', '/v1/instances/me/oidc-client', { token: c.token });
+    if (nothing.status !== 204) throw new Error(`nothing to turn off must answer 204: ${nothing.text}`);
+    await env.call('POST', '/v1/instances/me/oidc-client', {
+      token: c.token,
+      body: { redirect_uri: 'https://gauzy.example.com/cb', logout_uri: 'https://gauzy.example.com/l' },
+      headers: idem('od'),
+    });
+    const first = await env.call('GET', '/v1/instances/me/oidc-client', { token: c.token });
+    const off = await env.call('DELETE', '/v1/instances/me/oidc-client', { token: c.token });
+    const read = await env.call('GET', '/v1/instances/me/oidc-client', { token: c.token });
+    if (read.body.status !== 'revoked') throw new Error(`a turned-off client reads revoked: ${read.text}`);
+    const again = await env.call('POST', '/v1/instances/me/oidc-client', {
+      token: c.token,
+      body: { redirect_uri: 'https://gauzy.example.com/cb', logout_uri: 'https://gauzy.example.com/l' },
+      headers: idem('od2'),
+    });
+    if (again.status !== 202) throw new Error(`asking again after a DELETE is accepted: ${again.text}`);
+    // The replacement becomes ready with a NEW secret, shown once.
+    const renewed = await env.call('GET', '/v1/instances/me/oidc-client', { token: c.token });
+    if (renewed.body.status !== 'ready' || !renewed.body.client_secret)
+      throw new Error(`the replacement client is ready with its secret: ${renewed.text}`);
+    if (renewed.body.client_secret === first.body.client_secret) throw new Error('asking again after a DELETE issues a new secret');
+    return off;
+  },
   instanceMirrorApps: async (env) => {
     const c = await connected(env, { enable: ['app_sync'] });
     return env.call('POST', '/v1/instances/me/mirror/apps', {
@@ -309,6 +335,20 @@ export const OK = {
     await connected(env);
     return env.call('GET', '/v1/me/memberships', { token: await personToken(env) });
   },
+  listInstalls: async (env) => {
+    const c = await connected(env);
+    const org = env.state.instance(c.instanceId).org.id;
+    return env.call('GET', `/v1/orgs/${org}/installs`, { token: await personToken(env, { scope: 'openid apps:read' }) });
+  },
+  listOrganizationApps: async (env) => {
+    const c = await connected(env);
+    const org = env.state.instance(c.instanceId).org.id;
+    return env.call('GET', `/v1/orgs/${org}/apps`, { token: await personToken(env, { scope: 'openid apps:read' }) });
+  },
+  instanceListLinkMemberships: async (env) => {
+    const c = await connected(env);
+    return env.call('GET', `/v1/instances/me/tenant-links/${c.linkId}/memberships?limit=100`, { token: c.token });
+  },
   discoverSso: (env) => env.call('GET', '/v1/sso/discover?email_domain=acme.example'),
   instanceCreateBillingLink: async (env) => {
     const c = await connected(env, { enable: ['billing_link'] });
@@ -358,13 +398,7 @@ export const OK = {
   connectDeviceToken: async (env) => {
     const start = await OK.connectDevice(env);
     await env.admin('approve', { user_code: start.body.user_code });
-    const kid = instanceKid(testKey('connect').x);
-    return env.call('POST', '/v1/connect/token', {
-      body: {
-        device_code: start.body.device_code,
-        client_assertion: env.assertion({ instanceId: kid, audience: `${ISSUER}/v1/connect/token` }),
-      },
-    });
+    return env.call('POST', '/v1/connect/token', { body: devicePoll(env, start) });
   },
   instanceCreateWebhook: async (env) => {
     const c = await connected(env, { enable: ['webhooks'] });
@@ -533,6 +567,19 @@ const integrationPairs = (row, integration, call) => ({
   [`${row}:403:integration_disabled`]: disabledFor(call),
   [`${row}:403:integration_revoked`]: revokedFor(integration, call),
 });
+
+/** A device poll signed with the parked key, bound to its device code (a fresh `jti` each time). */
+function devicePoll(env, start) {
+  return {
+    device_code: start.body.device_code,
+    client_assertion: env.assertion({
+      key: testKey('connect'),
+      instanceId: instanceKid(testKey('connect').x),
+      audience: `${ISSUER}/v1/connect/token`,
+      extra: { device_code_hash: b64url(sha256(start.body.device_code)) },
+    }),
+  };
+}
 
 export const ERRORS = {
   '2:503:unavailable': async (env) => {
@@ -805,6 +852,11 @@ export const ERRORS = {
       headers: { 'ever-link-id': c.linkId },
     });
   },
+  // An installation names the tenant link it looks up for; without Ever-Link-Id it is refused.
+  '13:422:validation_failed': async (env) => {
+    const c = await connected(env, { enable: ['counterparty_lookup'] });
+    return env.call('POST', '/v1/lookup', { token: c.token, body: { salt_version: 1, hashes: ['c'.repeat(64)] } });
+  },
   '13:429:rate_limited': async (env) => {
     const c = await connected(env, { enable: ['counterparty_lookup'] });
     let r;
@@ -829,6 +881,11 @@ export const ERRORS = {
     });
   },
   ...integrationPairs(15, 'app_sync', calls.mirror),
+  '15:422:validation_failed': async (env) => {
+    // Ever-Link-Id is optional on the mirror, but a value that is not a tenant link id is refused.
+    const c = await connected(env, { enable: ['app_sync'] });
+    return env.call('GET', '/v1/instances/me/mirror/apps', { token: c.token, headers: { 'ever-link-id': 'not-a-link' } });
+  },
   '15:413:payload_too_large': async (env) => {
     const c = await connected(env, { enable: ['app_sync'] });
     return env.call('POST', '/v1/instances/me/mirror/apps', {
@@ -975,24 +1032,46 @@ export const ERRORS = {
       headers: { ...idem('bv'), 'ever-link-id': c.linkId },
     });
   },
-  '26:404:not_found': async (env) =>
-    env.call('POST', '/v1/provision-intents/01JMQCK0RG000000000000000J/complete', {
-      token: (await connected(env)).token,
+  '26:403:forbidden_role': async (env) => {
+    const c = await connected(env);
+    const { jti } = await env.admin('provision-intent', {});
+    return env.call('POST', `/v1/provision-intents/${jti}/complete`, {
+      token: c.token,
       body: { instance_id: '01JMQCK0RG000000000000000K', product_tenant_id: 't', result: 'created' },
-    }),
-  '26:409:illegal_transition': async (env) => {
+    });
+  },
+  '26:404:not_found': async (env) => {
+    const c = await connected(env);
+    return env.call('POST', '/v1/provision-intents/01JMQCK0RG000000000000000J/complete', {
+      token: c.token,
+      body: { instance_id: c.instanceId, product_tenant_id: 't', result: 'created' },
+    });
+  },
+  '26:409:intent_consumed': async (env) => {
     const c = await connected(env);
     const { jti } = await env.admin('provision-intent', {});
     await env.call('POST', `/v1/provision-intents/${jti}/complete`, {
       token: c.token,
       body: { instance_id: c.instanceId, product_tenant_id: 't', result: 'created' },
     });
+    await env.admin('codes', { code: 'EVC-TEST-0000-0009' });
+    const other = await env.connect({ code: 'EVC-TEST-0000-0009', key: testKey('stranger'), tenant: { product_tenant_id: 'tenant-9' } });
     return env.call('POST', `/v1/provision-intents/${jti}/complete`, {
-      token: c.token,
-      body: { instance_id: c.instanceId, product_tenant_id: 't', result: 'refused' },
+      token: other.token,
+      body: { instance_id: other.instanceId, product_tenant_id: 't', result: 'created' },
     });
   },
-  '26:410:gone': async (env) => {
+  '26:422:product_mismatch': async (env) => {
+    await connected(env);
+    const { jti } = await env.admin('provision-intent', {});
+    await env.admin('codes', { code: 'EVC-TEST-0000-0009' });
+    const other = await env.connect({ code: 'EVC-TEST-0000-0009', key: testKey('stranger'), tenant: { product_tenant_id: 'tenant-9' } });
+    return env.call('POST', `/v1/provision-intents/${jti}/complete`, {
+      token: other.token,
+      body: { instance_id: other.instanceId, product_tenant_id: 't', result: 'created' },
+    });
+  },
+  '26:410:intent_expired': async (env) => {
     const c = await connected(env);
     const { jti } = await env.admin('provision-intent', { expires_in_s: 60 });
     await env.admin('clock', { advance: 120 });
@@ -1027,6 +1106,12 @@ export const ERRORS = {
       headers: { ...idem('in'), ...linkHeader(c) },
     });
   },
+  '28:422:validation_failed': async (env) => {
+    // marketplace_installs is consented per tenant link: a report that names none is refused.
+    const c = await connected(env, { enable: ['marketplace_installs'] });
+    const { install_id } = await env.admin('install', {});
+    return env.call('POST', `/v1/installs/${install_id}/status`, { token: c.token, body: { state: 'installing' }, headers: idem('nl') });
+  },
   '28:409:illegal_transition': async (env) => {
     const c = await connected(env, { enable: ['marketplace_installs'] });
     const { install_id } = await env.admin('install', { state: 'removed' });
@@ -1038,12 +1123,12 @@ export const ERRORS = {
   },
   '29:400:authorization_pending': async (env) => {
     const start = await OK.connectDevice(env);
-    return env.call('POST', '/v1/connect/token', { body: { device_code: start.body.device_code, client_assertion: 'a.b.c' } });
+    return env.call('POST', '/v1/connect/token', { body: devicePoll(env, start) });
   },
   '29:400:slow_down': async (env) => {
     const start = await OK.connectDevice(env);
-    await env.call('POST', '/v1/connect/token', { body: { device_code: start.body.device_code, client_assertion: 'a.b.c' } });
-    return env.call('POST', '/v1/connect/token', { body: { device_code: start.body.device_code, client_assertion: 'a.b.c' } });
+    await env.call('POST', '/v1/connect/token', { body: devicePoll(env, start) });
+    return env.call('POST', '/v1/connect/token', { body: devicePoll(env, start) });
   },
   '29:400:expired_token': (env) =>
     env.call('POST', '/v1/connect/token', { body: { device_code: 'unknown-device-code', client_assertion: 'a.b.c' } }),
@@ -1055,6 +1140,18 @@ export const ERRORS = {
       body: {
         device_code: start.body.device_code,
         client_assertion: env.assertion({ key: testKey('stranger'), instanceId: kid, audience: `${ISSUER}/v1/connect/token` }),
+      },
+    });
+  },
+  '29:401:invalid_client': async (env) => {
+    // Signed with the parked key, but for another audience (the instance token endpoint).
+    const start = await OK.connectDevice(env);
+    await env.admin('approve', { user_code: start.body.user_code });
+    const kid = instanceKid(testKey('connect').x);
+    return env.call('POST', '/v1/connect/token', {
+      body: {
+        device_code: start.body.device_code,
+        client_assertion: env.assertion({ key: testKey('connect'), instanceId: kid, audience: `${ISSUER}/v1/instances/token` }),
       },
     });
   },
@@ -1122,7 +1219,16 @@ export const ERRORS = {
   ...integrationPairs(32, 'provider_access', calls.grant),
   '32:409:illegal_transition': async (env) => {
     const c = await connected(env, { enable: ['provider_access'] });
-    const { grant_id } = await env.admin('provider-grant', { status: 'invited' });
+    const { grant_id } = await env.admin('provider-grant', { status: 'revoked' });
+    return env.call('POST', `/v1/instances/me/provider-grants/${grant_id}/status`, {
+      token: c.token,
+      headers: linkHeader(c),
+      body: { grant_id, status: 'accepted', product_user_ref: 'user-2' },
+    });
+  },
+  '32:409:grant_not_accepted': async (env) => {
+    const c = await connected(env, { enable: ['provider_access'] });
+    const { grant_id } = await env.admin('provider-grant', { status: 'requested' });
     return env.call('GET', `/v1/instances/me/provider-grants/${grant_id}`, { token: c.token, headers: linkHeader(c) });
   },
   '33:403:step_up_required': async (env) => {
@@ -1214,6 +1320,38 @@ export const ERRORS = {
   '35:403:topic_forbidden': async (env) => {
     const c = await connected(env);
     return env.call('GET', `/rt/sse?topics=instance/${c.instanceId},org/${env.state.instance(c.instanceId).org.id}`, { token: c.token });
+  },
+  '36:401:unauthorized': async (env) => {
+    const c = await connected(env);
+    return env.call('GET', `/v1/orgs/${env.state.instance(c.instanceId).org.id}/installs`);
+  },
+  '36:404:not_found': async (env) => {
+    await connected(env);
+    return env.call('GET', '/v1/orgs/01JMQCK0RG00000000000000ZZ/installs', { token: await personToken(env, { scope: 'apps:read' }) });
+  },
+  '37:404:not_found': async (env) => {
+    await connected(env);
+    return env.call('GET', '/v1/orgs/01JMQCK0RG00000000000000ZZ/apps', { token: await personToken(env, { scope: 'apps:read' }) });
+  },
+  '38:403:instance_pending_approval': async (env) => {
+    const c = await connected(env, { code: 'EVC-TEST-0000-0003' });
+    return env.call('GET', `/v1/instances/me/tenant-links/${c.linkId}/memberships`, { token: c.token });
+  },
+  '38:403:instance_disconnected': async (env) => {
+    const c = await connected(env);
+    await env.admin('disconnect', {});
+    return env.call('GET', `/v1/instances/me/tenant-links/${c.linkId}/memberships`, { token: c.token });
+  },
+  '38:404:not_found': async (env) =>
+    env.call('GET', '/v1/instances/me/tenant-links/01JMQCK0RG000000000000000E/memberships', { token: (await connected(env)).token }),
+  '38:404:module_disabled': async (env) => {
+    const c = await connected(env);
+    await env.admin('faults', { memberships_module_disabled: true });
+    return env.call('GET', `/v1/instances/me/tenant-links/${c.linkId}/memberships`, { token: c.token });
+  },
+  '38:422:validation_failed': async (env) => {
+    const c = await connected(env);
+    return env.call('GET', `/v1/instances/me/tenant-links/${c.linkId}/memberships?limit=101`, { token: c.token });
   },
   '35:422:topic_invalid': async (env) => env.call('GET', '/rt/sse?topics=instances', { token: (await connected(env)).token }),
   '35:429:too_many_streams': async (env) => {

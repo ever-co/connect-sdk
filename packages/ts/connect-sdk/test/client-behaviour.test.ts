@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createEverPlatformClient,
   EgressRefusedError,
+  isAppProduct,
   makeNodeSigner,
   NotConnectedError,
   ProblemError,
@@ -188,6 +189,23 @@ describe('3. headers', () => {
     expect(usage?.headers['ever-link-id']).toBe(LINK);
     expect(await c.instances.entitlement(7)).toEqual({ notModified: true });
     expect(f.calls.at(-1)?.headers['if-none-match']).toBe('"7"');
+  });
+  it('an App names its own product (app:<app id>) in the User-Agent; anything else is refused before any I/O', async () => {
+    const f = platform();
+    await client(f, { userAgentProduct: { product: `app:${INSTANCE}`, version: '1.4.0' } }).instances.heartbeat({ version: '1.4.0' });
+    expect(f.calls.at(-1)?.headers['user-agent']).toBe(`ever-connect-sdk/${SDK_VERSION} (app:${INSTANCE}/1.4.0)`);
+    expect(isAppProduct(`app:${INSTANCE}`)).toBe(true);
+    for (const product of [
+      'app:',
+      `app:${INSTANCE.toLowerCase()}`,
+      `app:${INSTANCE}0`,
+      'app:81JNE7V9J03J6XQ2WN8H0Z88R5',
+      'app:01JNE7V9J03J6XQ2WN8H0Z88RU',
+      INSTANCE,
+      'apps',
+    ])
+      expect(() => client(f, { userAgentProduct: { product, version: '1.4.0' } }), product).toThrow(TypeError);
+    expect(f.calls.length).toBe(2);
   });
   it('a write without its Idempotency-Key is refused with zero calls', async () => {
     const f = platform();
@@ -413,5 +431,28 @@ describe('entitlement reads (rate class instance-entitlement: a bucket of 6 per 
     const c = client(f);
     for (let i = 0; i < 8; i += 1) await c.instances.integrations();
     expect(f.calls.filter((x) => x.url.endsWith('/v1/instances/me/integrations'))).toHaveLength(8);
+  });
+});
+
+describe('installation sign-in client removal (DELETE /v1/instances/me/oidc-client)', () => {
+  it('sends an authenticated DELETE with no body and no Idempotency-Key; a 204 resolves to undefined', async () => {
+    const f = platform(() => new Response(null, { status: 204 }));
+    const c = client(f);
+    await expect(c.instances.oidcClient.remove()).resolves.toBeUndefined();
+    const del = f.calls.filter((x) => x.url.endsWith('/v1/instances/me/oidc-client'));
+    expect(del).toHaveLength(1);
+    expect(del[0]?.method).toBe('DELETE');
+    expect(del[0]?.headers.authorization).toBe(`Bearer ${TOKEN}`);
+    expect(del[0]?.body).toBeNull();
+    expect(del[0]?.headers['idempotency-key']).toBeUndefined();
+    expect(del[0]?.headers['content-type']).toBeUndefined();
+  });
+  it('a problem answer becomes a ProblemError (the consent gate refuses it like the other client calls)', async () => {
+    const f = platform(() => json(403, { code: 'integration_disabled', title: 'Integration disabled', status: 403 }));
+    await expect(client(f).instances.oidcClient.remove()).rejects.toMatchObject({
+      name: 'ProblemError',
+      status: 403,
+      code: 'integration_disabled',
+    });
   });
 });

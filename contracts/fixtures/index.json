@@ -219,6 +219,13 @@
       "typed": true
     },
     {
+      "file": "feed/ever.registry.organization.export_requested.json",
+      "kind": "feed",
+      "schema": "ever.registry.organization.export_requested",
+      "valid": true,
+      "typed": true
+    },
+    {
       "file": "feed/ever.registry.person.deletion_requested.json",
       "kind": "feed",
       "schema": "ever.registry.person.deletion_requested",
@@ -501,14 +508,14 @@
     {
       "file": "requests/install-status.invalid-extra-field.json",
       "kind": "component",
-      "schema": "InstallStatus",
+      "schema": "InstallStatusReport",
       "valid": false,
       "typed": false
     },
     {
       "file": "requests/install-status.json",
       "kind": "component",
-      "schema": "InstallStatus",
+      "schema": "InstallStatusReport",
       "valid": true,
       "typed": true
     },
@@ -591,13 +598,6 @@
     },
     {
       "file": "requests/lookup.invalid-extra-field.json",
-      "kind": "component",
-      "schema": "LookupRequest",
-      "valid": false,
-      "typed": false
-    },
-    {
-      "file": "requests/lookup.invalid-too-many.json",
       "kind": "component",
       "schema": "LookupRequest",
       "valid": false,
@@ -697,14 +697,14 @@
     {
       "file": "requests/provider-grant-status.invalid-extra-field.json",
       "kind": "component",
-      "schema": "ProviderGrantStatus",
+      "schema": "ProviderGrantStatusReport",
       "valid": false,
       "typed": false
     },
     {
       "file": "requests/provider-grant-status.json",
       "kind": "component",
-      "schema": "ProviderGrantStatus",
+      "schema": "ProviderGrantStatusReport",
       "valid": true,
       "typed": true
     },
