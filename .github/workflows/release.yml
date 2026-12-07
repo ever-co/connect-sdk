@@ -14,15 +14,17 @@ name: Release
 #   build     build, type check, SBOMs (CycloneDX for the npm packages and the crates), npm pack
 #             and cargo package (the dry run), uploaded as workflow artifacts; the packed npm
 #             manifests carry no `workspace:` range and the SDK pins the contracts at its version
-#   publish-* npm with provenance: contracts, then sdk, then tools, under the dist-tag `next` for
-#             a prerelease version and `latest` otherwise; a version already on npm is skipped, so
-#             a re-run is safe. Authentication: the NPM_TOKEN secret when it is set (the first
-#             publish of a package needs it), npm trusted publishing (OIDC, no long-lived token)
-#             otherwise. crates.io with trusted publishing (a short-lived token from the
-#             workflow's identity, revoked when the job ends) from the `crates-io` environment:
-#             contracts, then sdk
+#   publish-* npm: contracts, then sdk, then tools, under the dist-tag `next` for a prerelease
+#             version and `latest` otherwise; a version already on npm is skipped, so a re-run is
+#             safe. Provenance only where the runner has GitHub's OIDC identity (GitHub-hosted
+#             Actions); the in-cluster runner (act) has none and publishes without it.
+#             Authentication: the NPM_TOKEN secret when it is set (the first publish of a package
+#             needs it), npm trusted publishing (OIDC, no long-lived token) otherwise. crates.io with
+#             trusted publishing (a short-lived token from the workflow's identity, revoked when the
+#             job ends) from the `crates-io` environment: contracts, then sdk
 #
-# Runners: GitHub-hosted `ubuntu-latest` only. Every action is pinned by commit SHA.
+# Runners: `ubuntu-latest`, on GitHub-hosted Actions or in-cluster (ever-co's ci-builds runs this
+# file unchanged with act). Every action is pinned by commit SHA.
 on:
   push:
     tags:
@@ -241,7 +243,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm run build
-      - name: Publish with provenance (contracts, sdk, tools)
+      - name: Publish (contracts, sdk, tools), with provenance where the runner has GitHub's OIDC
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
@@ -251,11 +253,25 @@ jobs:
             *-*) dist_tag=next ;;
             *) dist_tag=latest ;;
           esac
+          # Provenance needs the workflow's OIDC identity, which only GitHub-hosted Actions gives. The
+          # in-cluster runner (act, ever-co's CI since Actions was turned off there) has none, so it
+          # publishes with the NPM_TOKEN secret and no provenance.
+          provenance=()
+          if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+            provenance=(--provenance)
+          fi
           if [ -n "$NPM_TOKEN" ]; then
             export NODE_AUTH_TOKEN="$NPM_TOKEN"
-            echo "auth: the NPM_TOKEN secret; provenance from the workflow's OIDC identity"
-          else
+            if [ ${#provenance[@]} -gt 0 ]; then
+              echo "auth: the NPM_TOKEN secret; provenance from the workflow's OIDC identity"
+            else
+              echo "auth: the NPM_TOKEN secret; no OIDC identity on this runner, so no provenance"
+            fi
+          elif [ ${#provenance[@]} -gt 0 ]; then
             echo "auth: npm trusted publishing (OIDC)"
+          else
+            echo "::error::no NPM_TOKEN secret and no OIDC identity: nothing to publish with"
+            exit 1
           fi
           echo "npm $(npm --version), dist-tag $dist_tag"
           for p in connect-contracts connect-sdk connect-tools; do
@@ -266,7 +282,7 @@ jobs:
               404) ;;
               *) echo "::error::the npm registry answered $status for $name@$version"; exit 1 ;;
             esac
-            (cd "packages/ts/$p" && pnpm publish --provenance --access public --tag "$dist_tag" --no-git-checks)
+            (cd "packages/ts/$p" && pnpm publish "${provenance[@]}" --access public --tag "$dist_tag" --no-git-checks)
           done
       - name: Published (the version and its dist-tag are visible on npm)
         timeout-minutes: 20
