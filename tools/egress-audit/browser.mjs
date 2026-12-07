@@ -330,7 +330,8 @@ export async function walk({ chromium, plan, adapter = {}, outDir, log = () => {
       let v = await visit(page, url, timeoutMs, log, routing);
       let reopened = false;
       if (v.ok && was !== null && v.final_path === was && v.final_path !== asked) {
-        await page.goto('about:blank').catch(() => {});
+        // A blank page that does not open only leaves the next load to start the app over the old one.
+        await page.goto('about:blank').catch((error) => log(`open about:blank before ${route.path}: ${firstLine(error)}`));
         v = await visit(page, url, timeoutMs, log, routing);
         reopened = true;
       }
