@@ -6,6 +6,16 @@ platform). Versions are released together.
 
 ## Unreleased
 
+### Fixed
+
+- Egress audit, browser walk with hash routing: a route that ends on the route the page already
+  showed is opened again in a fresh document. A hash route opens inside the loaded document, and an
+  app may drop that navigation (a router puts the URL back when a navigation of the page it leaves
+  supersedes it); the walk then read the page it came from under the route it asked for, so a link
+  the baseline accepts on one route was reported on another (`dom_never_allowed`), at random. A
+  route that still ends there is the app's own redirect, read as before. `visits.json` marks such a
+  visit `reopened`, and the report's `browser` section lists them (`reopened`).
+
 ## 1.0.0-rc.9 (2026-12-07)
 
 ### Added

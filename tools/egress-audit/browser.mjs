@@ -8,7 +8,9 @@
 //   2. the adapter's uiLogin(page, ctx) signs in through the product's real sign-in page;
 //   3. every route of the product's ui-routes.json is opened, with its parameters from
 //      route-params.json and the adapter's routeParams(ctx); a page that fails to load is retried
-//      once, then reported as a fault, never as a pass;
+//      once, then reported as a fault, never as a pass; with hash routing, a route that ends on the
+//      route the page already showed is opened again in a fresh document (the app may have dropped
+//      the navigation), so no route is read from the page it was asked from;
 //   4. the idle pages (settings, integrations, catalog) stay open for idle_s;
 //   5. every frame's DOM references are dumped after each load (and again after the idle time).
 //
@@ -147,7 +149,7 @@ const firstLine = (error) =>
  * The walk. opts: {chromium, plan, adapter, outDir, log, tmpDir}. plan: {web_url, api_url,
  * routes[{path}], idle_pages[], idle_s, page_timeout_s, skip[{path, reason}], params{}, mode, env{},
  * fixtures, ui_routing?, sign_in_route?}. Answers {ok, faults[], visits[], skipped[], signInPath,
- * routing, redirected[], counts}; an error
+ * routing, redirected[], reopened[], counts}; an error
  * of the walk itself is a fault, and the evidence gathered until then is still written.
  */
 export async function walk({ chromium, plan, adapter = {}, outDir, log = () => {}, tmpDir = tmpdir() }) {
@@ -317,13 +319,28 @@ export async function walk({ chromium, plan, adapter = {}, outDir, log = () => {
         continue;
       }
       const url = routeUrl(base, path, routing);
-      const v = await visit(page, url, timeoutMs, log, routing);
+      const asked = routeOf(redactRouteUrl(url), routing);
+      // With hash routing a route opens inside the document already loaded, and the app may drop
+      // that navigation (a router puts the URL back when a navigation of the page it leaves
+      // supersedes it): the page then still shows the route it was on, and that route's references
+      // would be filed under one that never rendered. A route that ends where the page was is
+      // opened again in a fresh document (about:blank first), so the app starts at it; one that
+      // still ends there is the app's own redirect, and is read as one.
+      const was = routing === 'hash' ? routeOf(redactRouteUrl(page.url()), routing) : null;
+      let v = await visit(page, url, timeoutMs, log, routing);
+      let reopened = false;
+      if (v.ok && was !== null && v.final_path === was && v.final_path !== asked) {
+        await page.goto('about:blank').catch(() => {});
+        v = await visit(page, url, timeoutMs, log, routing);
+        reopened = true;
+      }
       const row = {
         route: route.path,
         url: redactRouteUrl(url),
-        path: routeOf(redactRouteUrl(url), routing),
+        path: asked,
         idle: idle.has(route.path),
         ...v,
+        ...(reopened ? { reopened: true } : {}),
       };
       visits.push(row);
       if (!v.ok) {
@@ -390,6 +407,7 @@ export async function walk({ chromium, plan, adapter = {}, outDir, log = () => {
     signInPath,
     routing: routing ?? 'path',
     redirected: visits.filter((v) => v.ok && v.final_path !== v.path).map((v) => `${v.route} -> ${v.final_path}`),
+    reopened: visits.filter((v) => v.reopened).map((v) => v.route),
     counts: { visits: visits.length, loaded: visits.filter((v) => v.ok).length, refs: unique.length, requests: requests.length },
   };
 }
