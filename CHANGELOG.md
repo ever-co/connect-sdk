@@ -6,6 +6,12 @@ platform). Versions are released together.
 
 ## Unreleased
 
+## 1.0.0-rc.10 (2026-12-08)
+
+The contract, the SDK and the mock platform are those of 1.0.0-rc.9; only the egress audit's browser
+walk changes. Like 1.0.0-rc.9, it is published from ever-co's own CI without an npm provenance
+attestation.
+
 ### Fixed
 
 - Egress audit, browser walk with hash routing: a route that ends on the route the page already
@@ -15,6 +21,11 @@ platform). Versions are released together.
   the baseline accepts on one route was reported on another (`dom_never_allowed`), at random. A
   route that still ends there is the app's own redirect, read as before. `visits.json` marks such a
   visit `reopened`, and the report's `browser` section lists them (`reopened`).
+
+### Upgrading from 1.0.0-rc.9
+
+- Nothing to change: pin `1.0.0-rc.10` (a product's egress audit takes the walk fix with
+  `@ever-co/connect-tools`).
 
 ## 1.0.0-rc.9 (2026-12-07)
 
