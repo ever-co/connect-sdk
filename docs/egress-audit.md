@@ -22,7 +22,7 @@ A run with a `web_service` in its config (and `--legs api,browser`, the default 
 
 1. records a HAR (no bodies), every request and every WebSocket of one browser context;
 2. signs in through the product's real sign-in page (the adapter's `uiLogin`); the first page `uiLogin` opens is the sign-in page (with hash routing, the route that page shows until the sign-in form is first used, so the app's own redirect to its sign-in route counts; `ui_sign_in_route` names it instead);
-3. opens every route of the product's `ui-routes.json`, with parameter values from `route-params.json` and the adapter's `routeParams`; a page that fails to load is retried once, then reported as a fault;
+3. opens every route of the product's `ui-routes.json`, with parameter values from `route-params.json` and the adapter's `routeParams`; a page that fails to load is retried once, then reported as a fault; with hash routing, a route that ends on the route the page already showed (an app may drop a navigation inside the loaded document) is opened again in a fresh document, and is listed as `reopened` (from `1.0.0-rc.10`);
 4. holds each idle page (settings, integrations, catalog) open for `idle_s` seconds (30 by default);
 5. dumps every URL the rendered page points at, in every frame and open shadow root: `href`, `src`, `srcset`, `action`, `formaction`, `poster`, `ping`, `data`, `xlink:href`, a meta refresh and `url()` in a `style` attribute.
 

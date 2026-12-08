@@ -69,6 +69,19 @@ test('a clean browser run passes, and its CoreDNS lines are told apart from the 
   assert.equal(b.checks.e.outside, 0);
   assert.equal(report.summary.dns_queries, 1);
   assert.equal(b.checks.f.entries, 3);
+  assert.deepEqual(b.reopened, []);
+});
+
+test('the summary names the routes the walk opened again in a fresh document, apart from the redirects', () => {
+  const visits = [
+    { route: '/', ok: true, status: 200, path: '/', final_path: '/' },
+    { route: '/pages/sticky', ok: true, status: 200, path: '/pages/sticky', final_path: '/pages/sticky', reopened: true },
+    { route: '/pages/gone', ok: true, status: 200, path: '/pages/gone', final_path: '/', reopened: true },
+  ];
+  const report = evaluate(evidence({ browser: { visits } }));
+  assert.equal(report.exit, 0);
+  assert.deepEqual(report.summary.browser.reopened, ['/pages/sticky', '/pages/gone']);
+  assert.deepEqual(report.summary.browser.redirected, ['/pages/gone -> /']);
 });
 
 test('(e) a never-allowed name, an unexpected name and a connection attempt from the browser all fail', () => {
