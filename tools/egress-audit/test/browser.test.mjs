@@ -179,9 +179,13 @@ test('a page that never loads is retried once, then reported as a fault; a param
 // fragment. Signed out, every route redirects to #/auth/login, and it does so a moment after the
 // load (as a router does once the app has started), so the sign-in page is not the first route the
 // load shows. Signing in posts to the API, which sets the session, then routes to #/pages/dashboard.
+// #/pages/sticky renders in a document loaded at it, but a navigation to it inside a document that
+// already shows a route is dropped and the URL put back, as a router does when a navigation of the
+// page it leaves supersedes it. Any other route redirects to #/pages/dashboard.
 const HASH_APP = page(`<main id="view"></main><script>
 const view = document.getElementById('view');
 const signedIn = () => /(^|; )session=ok/.test(document.cookie);
+let shown = null;
 function render() {
   const route = (location.hash.replace(/^#/, '').split('?')[0]) || '/';
   if (!signedIn() && route !== '/auth/login') return void location.replace('#/auth/login');
@@ -193,11 +197,14 @@ function render() {
       await fetch('/api/sign-in', { method: 'POST', body: 'x' });
       location.hash = '#/pages/dashboard';
     });
+    shown = route;
     return;
   }
-  if (['/pages/dashboard', '/pages/settings'].includes(route) || route.startsWith('/pages/items/'))
+  if (route === '/pages/sticky' && shown !== null && shown !== route) return void history.replaceState(null, '', '#' + shown);
+  if (['/pages/dashboard', '/pages/settings', '/pages/sticky'].includes(route) || route.startsWith('/pages/items/')) {
     view.innerHTML = '<h1>' + route + '</h1><a href="https://planted-hash.invalid/' + route.split('/')[2] + '">x</a>';
-  else location.replace('#/pages/dashboard');
+    shown = route;
+  } else location.replace('#/pages/dashboard');
 }
 window.addEventListener('hashchange', render);
 setTimeout(render, 150);
@@ -288,6 +295,53 @@ test('hash routing: routes opened in the fragment, the sign-in route read after 
       hits.every((h) => h === 'GET /' || h === 'POST /api/sign-in' || h === 'GET /favicon.ico'),
       hits.join(', '),
     );
+  } finally {
+    server.close();
+  }
+});
+
+test('hash routing: a route that leaves the page where it was is opened again in a fresh document; a redirect back there stays a redirect', {
+  skip: !chromium && 'no browser for playwright-core here',
+  timeout: 180000,
+}, async () => {
+  const { server, hits, base } = await hashSite();
+  try {
+    const outDir = mkdtempSync(join(tmpdir(), 'ever-browser-reopen-'));
+    const r = await walk({
+      chromium,
+      adapter: hashAdapter(),
+      outDir,
+      plan: {
+        web_url: base,
+        ui_routing: 'hash',
+        routes: [{ path: '/pages/dashboard' }, { path: '/pages/gone' }, { path: '/pages/sticky' }, { path: '/pages/settings' }],
+        idle_s: 0,
+        page_timeout_s: 20,
+      },
+    });
+    assert.deepEqual(r.faults, []);
+    // /pages/gone redirects back to the dashboard the page was on: opened again, it still does.
+    // /pages/sticky is dropped in the document that shows the dashboard: opened again, it renders.
+    assert.deepEqual(
+      r.visits.map((v) => `${v.route} ${v.final_path} ${v.reopened === true}`),
+      [
+        '/pages/dashboard /pages/dashboard false',
+        '/pages/gone /pages/dashboard true',
+        '/pages/sticky /pages/sticky true',
+        '/pages/settings /pages/settings false',
+      ],
+    );
+    assert.deepEqual(r.redirected, ['/pages/gone -> /pages/dashboard']);
+    assert.deepEqual(r.reopened, ['/pages/gone', '/pages/sticky']);
+    // Each route opened again is one more load of the document: the sign-in's and two.
+    assert.equal(hits.filter((h) => h === 'GET /').length, 3, hits.join(', '));
+    // The references of /pages/sticky are its own, never those of the dashboard it was asked from.
+    const refs = JSON.parse(readFileSync(join(outDir, 'dom-refs.json'), 'utf8'));
+    const sticky = refs.filter((x) => x.route === '/pages/sticky').map((x) => x.url);
+    assert.ok(sticky.includes('https://planted-hash.invalid/sticky'), sticky.join(', '));
+    assert.ok(!sticky.includes('https://planted-hash.invalid/dashboard'), sticky.join(', '));
+    const visits = JSON.parse(readFileSync(join(outDir, 'visits.json'), 'utf8'));
+    assert.equal(visits.visits.find((v) => v.route === '/pages/sticky').reopened, true);
   } finally {
     server.close();
   }

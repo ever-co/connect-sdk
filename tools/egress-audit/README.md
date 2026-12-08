@@ -230,6 +230,10 @@ so it never passes. A sign-in that does not hold (a route that ends on the sign-
 route list generated from a router (its `framework` and `entry`) is generated again in the run and
 a router route it lacks faults, and the report's `browser` section lists the routes that ended
 somewhere else than asked (`redirected`) and whether the route list was compared (`route_list`).
+With hash routing a route opens inside the document already loaded, and an app may drop that
+navigation; a route that ends on the route the page already showed is therefore opened again in a
+fresh document (`reopened` in the report and in `visits.json`), and one that still ends there is
+the app's own redirect.
 Config keys:
 
 | Key | Default | Meaning |
