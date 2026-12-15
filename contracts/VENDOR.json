@@ -42,7 +42,9 @@
       "instanceMirrorApps",
       "instanceReportInstallStatus"
     ],
-    "pending_upstream_rows": []
+    "pending_upstream_rows": [
+      39
+    ]
   },
   "events": {
     "source": "contracts/events/catalog.json",
