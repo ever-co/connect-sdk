@@ -51,6 +51,37 @@ fn path(link: &str) -> Result<String, Error> {
     Ok(op.replace("{link}", link))
 }
 
+fn validate_request(link: &str, person: &SiAppPerson, instance_token: &str) -> Result<(), Error> {
+    let valid = match person {
+        SiAppPerson::Local { member_id } => valid_id(member_id),
+        SiAppPerson::EverId { iss, sub } => destination(iss).is_ok() && valid_id(sub),
+    };
+    if !valid
+        || !valid_id(link)
+        || !(32..=4096).contains(&instance_token.len())
+        || !instance_token.bytes().all(|b| b.is_ascii_graphic())
+    {
+        return Err(Error::Validation {
+            code: "invalid_parameter",
+            errors: Vec::new(),
+        });
+    }
+    Ok(())
+}
+
+fn parse_reply(body: &[u8], api_url: &str, now: i64) -> Result<SiAppToken, Error> {
+    let invalid = || Error::Transport("invalid SI token response".to_owned());
+    let reply: SiAppToken = serde_json::from_slice(body).map_err(|_| invalid())?;
+    if reply.api_url != api_url
+        || reply.expires_at <= now
+        || reply.expires_at > now.saturating_add(300)
+        || !signed_token(&reply.token)
+    {
+        return Err(invalid());
+    }
+    Ok(reply)
+}
+
 impl EverPlatformClient {
     /// Issue only the `si:ask` scope. Supply the verified link, mapped person, dedicated
     /// installation bearer and approved SI audience from trusted server configuration.
@@ -67,20 +98,7 @@ impl EverPlatformClient {
         api_url: &str,
     ) -> Result<SiAppToken, Error> {
         destination(api_url)?;
-        let valid = match person {
-            SiAppPerson::Local { member_id } => valid_id(member_id),
-            SiAppPerson::EverId { iss, sub } => destination(iss).is_ok() && valid_id(sub),
-        };
-        if !valid
-            || !valid_id(link)
-            || !(32..=4096).contains(&instance_token.len())
-            || !instance_token.bytes().all(|b| b.is_ascii_graphic())
-        {
-            return Err(Error::Validation {
-                code: "invalid_parameter",
-                errors: Vec::new(),
-            });
-        }
+        validate_request(link, person, instance_token)?;
         let url = guard::url_for(&self.base, &path(link)?, &[])?;
         let body = serde_json::to_vec(&json!({"person":person,"scopes":["si:ask"]}))
             .map_err(|_| Error::InvalidOptions("invalid SI person"))?;
@@ -108,16 +126,6 @@ impl EverPlatformClient {
                 response.status
             )));
         }
-        let invalid = || Error::Transport("invalid SI token response".to_owned());
-        let reply: SiAppToken = serde_json::from_slice(&response.body).map_err(|_| invalid())?;
-        let now = self.now();
-        if reply.api_url != api_url
-            || reply.expires_at <= now
-            || reply.expires_at > now.saturating_add(300)
-            || !signed_token(&reply.token)
-        {
-            return Err(invalid());
-        }
-        Ok(reply)
+        parse_reply(&response.body, api_url, self.now())
     }
 }

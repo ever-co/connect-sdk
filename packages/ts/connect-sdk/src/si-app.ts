@@ -46,12 +46,45 @@ function mapped(person: SiAppPerson): SiAppPerson {
   throw new RequestRefusedError('invalid_body');
 }
 
+function installation(value: unknown): SiAppAuthority {
+  if (!value || typeof value !== 'object' || !('instanceToken' in value) || !('apiUrl' in value)) {
+    throw new RequestRefusedError('invalid_parameter');
+  }
+  const { instanceToken, apiUrl } = value;
+  if (typeof instanceToken !== 'string' || !/^[\x21-\x7e]{32,4096}$/.test(instanceToken) || typeof apiUrl !== 'string') {
+    throw new RequestRefusedError('invalid_parameter');
+  }
+  return { instanceToken, apiUrl: origin(apiUrl) };
+}
+
+function signedToken(token: unknown): boolean {
+  return typeof token === 'string' && token.length <= 16384 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token);
+}
+
+function parseReply(body: Uint8Array, audience: string, now: number): SiAppToken {
+  let result: SiAppToken;
+  try {
+    result = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
+  } catch {
+    throw new ProblemError(200, 'invalid_si_token');
+  }
+  if (
+    !exact(result, ['api_url', 'expires_at', 'token']) ||
+    result.api_url !== audience ||
+    !Number.isSafeInteger(result.expires_at) ||
+    result.expires_at <= now ||
+    result.expires_at > now + 300 ||
+    !signedToken(result.token)
+  ) {
+    throw new ProblemError(200, 'invalid_si_token');
+  }
+  return result;
+}
+
 export async function issueSiAppToken(ctx: Context, link: string, person: SiAppPerson, authority: SiAppAuthority): Promise<SiAppToken> {
   const operation = ROWS.find((row) => row.row === 39)?.endpoints.find((op) => op.operation_id === 'instanceIssueSiAppToken');
   if (operation?.method !== 'POST' || !identifier(link)) throw new RequestRefusedError('invalid_parameter');
-  const bearer = authority?.instanceToken;
-  if (typeof bearer !== 'string' || !/^[\x21-\x7e]{32,4096}$/.test(bearer)) throw new RequestRefusedError('invalid_parameter');
-  const audience = origin(authority.apiUrl);
+  const { instanceToken: bearer, apiUrl: audience } = installation(authority);
   const response = await send(ctx.transport, {
     method: operation.method,
     path: operation.path.replace('{link}', link),
@@ -67,24 +100,5 @@ export async function issueSiAppToken(ctx: Context, link: string, person: SiAppP
   });
   // An upstream failure may contain sensitive response data. Do not copy it into an exception.
   if (response.status !== 200) throw new ProblemError(response.status, 'si_token_unavailable');
-  let result: SiAppToken;
-  try {
-    result = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(response.body));
-  } catch {
-    throw new ProblemError(200, 'invalid_si_token');
-  }
-  const now = ctx.now();
-  if (
-    !exact(result, ['api_url', 'expires_at', 'token']) ||
-    result.api_url !== audience ||
-    !Number.isSafeInteger(result.expires_at) ||
-    result.expires_at <= now ||
-    result.expires_at > now + 300 ||
-    typeof result.token !== 'string' ||
-    result.token.length > 16384 ||
-    !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(result.token)
-  ) {
-    throw new ProblemError(200, 'invalid_si_token');
-  }
-  return result;
+  return parseReply(response.body, audience, ctx.now());
 }

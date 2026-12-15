@@ -43,6 +43,7 @@ describe('tenant link SI app token', () => {
       await expect(issue('link-a', person as SiAppPerson, authority)).rejects.toBeInstanceOf(RequestRefusedError);
     }
     await expect(issue('link-a', local, { ...authority, instanceToken: '' })).rejects.toBeInstanceOf(RequestRefusedError);
+    await expect(issue('link-a', local, undefined as unknown as typeof authority)).rejects.toBeInstanceOf(RequestRefusedError);
     await expect(issue('link-a', local, { ...authority, apiUrl: 'http://untrusted.invalid' })).rejects.toBeInstanceOf(EgressRefusedError);
     expect(fetch).not.toHaveBeenCalled();
   });
