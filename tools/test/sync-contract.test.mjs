@@ -19,8 +19,8 @@ const ops = Object.entries(spec.paths).flatMap(([path, item]) =>
   METHODS.filter((m) => item[m]).map((m) => ({ method: m, path, op: item[m] })),
 );
 
-test('the table has 38 contiguous rows and every row is covered by the spec or pending upstream', () => {
-  assert.equal(rowsDoc.rows.length, 38);
+test('the table has 39 contiguous rows and every row is covered by the spec or pending upstream', () => {
+  assert.equal(rowsDoc.rows.length, 39);
   rowsDoc.rows.forEach((r, i) => assert.equal(r.row, i + 1));
   for (const r of rowsDoc.rows) {
     if (r.pending_upstream) {
@@ -66,11 +66,14 @@ test('no staff, internal or person-session operation is left', () => {
     assert.ok(!(banned in (spec.components.securitySchemes ?? {})), `the spec defines ${banned}`);
 });
 
-test('a pending row stays out of the spec; the installation address (row 18) is pinned and nothing is pending', () => {
+test('only the SI token row stays pending and the installation address (row 18) stays pinned', () => {
   for (const p of pending.operations) {
     assert.ok(!spec.paths[p.path]?.[p.method.toLowerCase()], `${p.method} ${p.path} is in the spec although pending upstream`);
   }
-  assert.deepEqual(pending.operations, []);
+  assert.deepEqual(
+    pending.operations.map((p) => p.operation_id),
+    ['instanceIssueSiAppToken'],
+  );
   const item = spec.paths['/v1/instances/me/public-url'];
   assert.deepEqual([item.put['x-ever-row'], item.delete['x-ever-row']], [18, 18]);
   assert.equal(item.put['x-ever-availability'], undefined);

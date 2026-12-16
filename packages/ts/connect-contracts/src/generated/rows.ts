@@ -1240,6 +1240,33 @@ export const ROWS: readonly OutboundCallRow[] = [
       "works"
     ],
     "phase": 2
+  },
+  {
+    "row": 39,
+    "title": "SI app token",
+    "module": "connect",
+    "group": "session",
+    "integration": null,
+    "auth": "instance token",
+    "availability": "v1",
+    "endpoints": [
+      {
+        "method": "POST",
+        "path": "/v1/instances/me/tenant-links/{link}/si-app-tokens",
+        "operation_id": "instanceIssueSiAppToken",
+        "status": "pending_upstream"
+      }
+    ],
+    "trigger": "a member asks to consult SI through a verified tenant link on an enabled installation",
+    "payload": "the link, a local membership reference or mapped Ever ID issuer and subject, and the si:ask scope",
+    "cadence": "once for the authorized consultation, without automatic retry",
+    "disable": "leave the product's SI consultation switch off",
+    "products": [
+      "gauzy",
+      "teams",
+      "works"
+    ],
+    "phase": 4
   }
 ];
 
@@ -2828,6 +2855,26 @@ export const ROW_COVERAGE: readonly RowCoverage[] = [
       {
         "status": 422,
         "code": "validation_failed",
+        "documented": true
+      }
+    ]
+  },
+  {
+    "row": 39,
+    "operations": [
+      {
+        "operation_id": "instanceIssueSiAppToken",
+        "method": "POST",
+        "path": "/v1/instances/me/tenant-links/{link}/si-app-tokens",
+        "success": [
+          200
+        ]
+      }
+    ],
+    "errors": [
+      {
+        "status": 404,
+        "code": "not_found",
         "documented": true
       }
     ]

@@ -156,7 +156,11 @@ export function validateResponse(operationId, status, body) {
   let found = null;
   for (const [path, item] of Object.entries(s.c.spec.paths))
     for (const [method, op] of Object.entries(item)) if (op.operationId === operationId) found = { path, method, op };
-  if (!found) return { ok: true, errors: [], skipped: 'pending upstream' };
+  if (!found) {
+    const schema = s.c.pending.operations.find((entry) => entry.operation_id === operationId)?.responses[String(status)];
+    if (!schema) return { ok: true, errors: [], skipped: 'pending upstream' };
+    return result(s.ajv.compile(schema), body);
+  }
   const response = found.op.responses[String(status)] ?? found.op.responses.default;
   const content = response?.content ?? {};
   const media = content['application/json'] ? 'application/json' : content['application/problem+json'] ? 'application/problem+json' : null;

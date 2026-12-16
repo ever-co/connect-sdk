@@ -60,3 +60,15 @@ export type ManagedOperationResult = Schemas['ManagedOperationResult'];
 export type KeyManifestBody = Schemas['KeyManifestBody'];
 export type LinkMembership = Schemas['LinkMembership'];
 export type LinkMembershipPage = Schemas['LinkMembershipPage'];
+
+/** A server-resolved membership on the selected tenant link. */
+export type SiAppPerson =
+  | { readonly local: { readonly member_id: string }; readonly ever_id?: never }
+  | { readonly ever_id: { readonly iss: string; readonly sub: string }; readonly local?: never };
+
+/** A short-lived credential for the receiving SI service. Keep it server-side. */
+export interface SiAppToken {
+  readonly token: string;
+  readonly api_url: string;
+  readonly expires_at: number;
+}
