@@ -16,6 +16,8 @@ pub mod error;
 #[allow(missing_docs, clippy::all)]
 pub mod generated;
 mod guard;
+mod si_app;
+pub use ever_connect_contracts::si_app::{SiAppPerson, SiAppToken};
 pub mod paging;
 mod token;
 

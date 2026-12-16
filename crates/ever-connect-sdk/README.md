@@ -93,6 +93,22 @@ match client.all_link_memberships(&link_id, None).await {
 }
 ```
 
+## An SI consultation on a tenant link
+
+On an installation supporting row 39, use a server-side client pointed at the approved issuer.
+Resolve the membership and tenant link from the authenticated session. Use an independently configured
+audience and a dedicated installation credential. This operation is pending in the main API contract.
+
+```rust,ignore
+use ever_connect_sdk::client::SiAppPerson;
+let person = SiAppPerson::Local { member_id: membership_id };
+let answer = client.si_app_token(&link_id, &person, &installation_token, &approved_si_url).await?;
+```
+
+Use `SiAppPerson::EverId { iss, sub }` for a mapped Ever ID identity. Only `si:ask` is requested.
+The client checks the response shape, audience and five-minute lifetime. Keep the token server-side.
+The recipient verifies the signature, claims and current membership. The SDK makes no further call.
+
 ## Compact JWS helpers
 
 ```rust

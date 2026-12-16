@@ -139,6 +139,25 @@ for (const link of store.activeLinks()) {
 }
 ```
 
+## An SI consultation on a tenant link
+
+On installations that explicitly support this optional operation, create a server-side client with the
+approved issuer as its base URL. Resolve the link and membership from the authenticated session. Pass a
+dedicated installation bearer and the independently configured SI audience. The client sends only the
+fixed `si:ask` scope and one person reference. This operation is pending in the main API contract (row 39).
+
+```ts
+const answer = await client.instances.tenantLinks.siAppToken(
+  verifiedLinkId,
+  { local: { member_id: membershipId } },
+  { instanceToken: installationCredential, apiUrl: approvedSiApiUrl },
+);
+```
+
+An already mapped identity can use `{ ever_id: { iss, sub } }`. Keep the returned token on the server.
+The SDK checks the exact audience, response shape and five-minute lifetime, then stops. The recipient
+must verify the signature, claims and current membership. No call is retried or forwarded to SI.
+
 ## Compact JWS helpers
 
 ```ts

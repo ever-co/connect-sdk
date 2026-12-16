@@ -774,6 +774,22 @@
         [404, "module_disabled"],
         [422, "validation_failed"]
       ]
+    },
+    {
+      "row": 39,
+      "title": "SI app token",
+      "operation_ids": [],
+      "pending_upstream": true,
+      "module": "connect",
+      "group": "session",
+      "auth": "instance token",
+      "trigger": "a member asks to consult SI through a verified tenant link on an enabled installation",
+      "payload": "the link, a local membership reference or mapped Ever ID issuer and subject, and the si:ask scope",
+      "cadence": "once for the authorized consultation, without automatic retry",
+      "disable": "leave the product's SI consultation switch off",
+      "products": ["gauzy", "teams", "works"],
+      "phase": 4,
+      "errors": [[404, "not_found"]]
     }
   ]
 }

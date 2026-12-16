@@ -6,7 +6,7 @@
  * import.
  */
 
-export type { LinkMembership, LinkMembershipPage } from '@ever-co/connect-contracts';
+export type { LinkMembership, LinkMembershipPage, SiAppPerson, SiAppToken } from '@ever-co/connect-contracts';
 export { CONSTANTS, FEED_EVENT_TYPES, INTEGRATIONS, SCHEMAS } from '@ever-co/connect-contracts';
 export type { ClientAssertionOptions, KeyRotationOptions } from './assertion';
 export { jwkThumbprint, signClientAssertion, signKeyRotation, subjectHash } from './assertion';
@@ -93,6 +93,7 @@ export type { KeyManifestDocument, ManifestKey, RootKey, VerifiedKeyManifest, Ve
 export { CLOCK_SKEW_S, isVerifiedKeyManifest, keysSha256, pinnedRootKeys, verifyKeyManifest } from './manifest';
 export type { CursorPage, PageReader } from './paging';
 export { DEFAULT_MAX_PAGES, MAX_PAGE_SIZE, readAllPages, readPages } from './paging';
+export type { SiAppAuthority } from './si-app';
 export type {
   SendStatsReportOptions,
   SignedStatsReport,
