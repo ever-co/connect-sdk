@@ -4,8 +4,11 @@
 // e-mail). A product reads every page after the feed answered `410 resync_required`. While the
 // fault `memberships_module_disabled` stands (a deployment that sends no membership events) the
 // route answers `404 module_disabled`, as the platform does.
+
+import { randomUUID } from 'node:crypto';
 import { b64url, fromB64url } from '../crypto.mjs';
 import { fail } from '../problem.mjs';
+import { signPersonToken } from './person.mjs';
 
 const DEFAULT_LIMIT = 25;
 const CURSOR_PREFIX = 'm1:';
@@ -59,6 +62,33 @@ function decodeCursor(raw) {
 }
 
 export const membershipHandlers = {
+  instanceIssueSiAppToken({ state, instance, params, body }) {
+    const link = instance.links[params.link];
+    if (link?.state !== 'active') fail(404, 'not_found');
+    const person = body.person;
+    const member = orgMembers(state, link.org_id).find((m) =>
+      person.local
+        ? productUserRef(instance, link.id, m) === person.local.member_id
+        : m.identity_issuer === person.ever_id.iss && m.identity_subject === person.ever_id.sub,
+    );
+    if (!member) fail(404, 'not_found');
+    const now = state.now();
+    const aud = 'https://si.example.invalid';
+    const token = signPersonToken({
+      iss: 'https://issuer.example.invalid',
+      aud,
+      iat: now,
+      exp: now + 300,
+      jti: randomUUID(),
+      inst: instance.id,
+      product: instance.product,
+      link: link.id,
+      org: link.org_id,
+      sub: member.identity_subject,
+      scp: ['si:ask'],
+    });
+    return { status: 200, body: { token, api_url: aud, expires_at: now + 300 } };
+  },
   // The platform's order: the module switch, `?limit` and `?cursor`, then the link (an active link
   // of the calling installation, else 404).
   instanceListLinkMemberships({ state, instance, params, query }) {

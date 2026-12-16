@@ -349,6 +349,14 @@ export const OK = {
     const c = await connected(env);
     return env.call('GET', `/v1/instances/me/tenant-links/${c.linkId}/memberships?limit=100`, { token: c.token });
   },
+  instanceIssueSiAppToken: async (env) => {
+    const c = await connected(env);
+    const person = env.state.config.people[0];
+    return env.call('POST', `/v1/instances/me/tenant-links/${c.linkId}/si-app-tokens`, {
+      token: c.token,
+      body: { person: { ever_id: { iss: person.issuer, sub: person.subject } }, scopes: ['si:ask'] },
+    });
+  },
   discoverSso: (env) => env.call('GET', '/v1/sso/discover?email_domain=acme.example'),
   instanceCreateBillingLink: async (env) => {
     const c = await connected(env, { enable: ['billing_link'] });
@@ -1336,6 +1344,13 @@ export const ERRORS = {
   '38:403:instance_pending_approval': async (env) => {
     const c = await connected(env, { code: 'EVC-TEST-0000-0003' });
     return env.call('GET', `/v1/instances/me/tenant-links/${c.linkId}/memberships`, { token: c.token });
+  },
+  '39:404:not_found': async (env) => {
+    const c = await connected(env);
+    return env.call('POST', `/v1/instances/me/tenant-links/${c.linkId}/si-app-tokens`, {
+      token: c.token,
+      body: { person: { local: { member_id: 'unknown' } }, scopes: ['si:ask'] },
+    });
   },
   '38:403:instance_disconnected': async (env) => {
     const c = await connected(env);

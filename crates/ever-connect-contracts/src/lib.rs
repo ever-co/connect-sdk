@@ -31,6 +31,9 @@ pub use generated::schemas;
 
 pub mod step_up;
 
+/// Typed requests and credentials for the optional SI app-token operation.
+pub mod si_app;
+
 use std::sync::OnceLock;
 
 use serde_json::Value;
@@ -150,7 +153,7 @@ mod tests {
                 "a hidden key never ships"
             );
         }
-        assert_eq!(outbound_calls()["rows"].as_array().unwrap().len(), 38);
+        assert_eq!(outbound_calls()["rows"].as_array().unwrap().len(), 39);
         for text in [
             schema_stats_v1(),
             schema_entitlement_v1(),

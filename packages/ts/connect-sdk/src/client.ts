@@ -15,6 +15,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import type { SiAppPerson } from '@ever-co/connect-contracts';
 import { CONSTANTS, type LinkMembership, type operations, type Product } from '@ever-co/connect-contracts';
 import { signClientAssertion } from './assertion';
 import { ULID } from './encoding';
@@ -27,6 +28,7 @@ import { isLocalUrl, originOf, warnOnce } from './local';
 import { pinnedRootKeys, type RootKey, type VerifiedKeyManifest, verifyKeyManifest } from './manifest';
 import { MAX_PAGE_SIZE, readAllPages } from './paging';
 import { schemaViolations } from './schema';
+import { issueSiAppToken, type SiAppAuthority } from './si-app';
 import type { SignedStatsReport } from './stats';
 import { InstanceTokens } from './token';
 import { checkBaseUrl, MAX_RESPONSE_BYTES, problemFrom, send, type TransportConfig, type WireResponse } from './transport';
@@ -390,6 +392,9 @@ export function createEverPlatformClient(o: EverPlatformClientOptions) {
       statsLink: (req: RequestBody<'instanceLinkStats'>, idempotencyKey: string) =>
         plain('instanceLinkStats', { body: req, idempotencyKey }),
       tenantLinks: {
+        /** One SI consultation. Uses a dedicated installation credential only for this operation. */
+        siAppToken: (linkId: string, person: SiAppPerson, authority: SiAppAuthority) =>
+          issueSiAppToken({ transport, now, timeoutMs: writeMs, userAgent }, linkId, person, authority),
         create: (req: RequestBody<'instanceCreateTenantLink'>, idempotencyKey: string) =>
           plain('instanceCreateTenantLink', { body: req, idempotencyKey }),
         remove: (linkId: string) => plain('instanceUnlinkTenantLink', { path: { link: linkId } }),
