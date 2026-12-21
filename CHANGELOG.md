@@ -6,6 +6,22 @@ platform). Versions are released together.
 
 ## Unreleased
 
+## 1.0.0-rc.11 (2026-12-21)
+
+### Added
+
+- TypeScript and Rust clients can request a scoped SI app token for one enrolled tenant link.
+  The new operation uses a dedicated installation credential and a mapped member or Ever ID.
+  It requests only `si:ask` and checks the configured SI audience and five-minute lifetime bound.
+- The mock platform and outbound operation list now include the pending token route.
+
+### Upgrading from 1.0.0-rc.10
+
+Pin the SDK, contracts and tools to the same candidate. Existing clients can keep the operation
+disabled. Configure the trusted server and verify enrollment before opting in. Never forward the
+installation credential to SI or return either credential to a browser. The SI receiver still has
+to verify the signature, scope, current membership and link.
+
 ## 1.0.0-rc.10 (2026-12-08)
 
 The contract, the SDK and the mock platform are those of 1.0.0-rc.9; only the egress audit's browser
