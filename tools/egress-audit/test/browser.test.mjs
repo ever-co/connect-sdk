@@ -398,3 +398,132 @@ test('hash routing: a sign-in that does not hold is seen; a path-routed walk of 
     server.close();
   }
 });
+
+// A hash-routed app that renders late, as a big one does on a busy machine: the URL changes at once
+// and the page of the route before stays on screen until the new view is there. Each route says how:
+// {after} ms later from a timer, or once its {api} answered; `same` keeps the elements on screen (a
+// router that reuses the view); `forever` replaces an element without end; `poll` leaves a request
+// open for good. It needs no sign-in. The shell (its menu link, a clock that ticks) is on every page.
+const LATE_ROUTES = {
+  '/legal/terms': { after: 0, link: 'terms' },
+  '/pages/late': { after: 1500, link: 'late' },
+  '/pages/data': { after: 0, api: '/api/slow', link: 'data' },
+  '/pages/same': { after: 0, same: true },
+  '/pages/forever': { after: 0, forever: true, link: 'forever' },
+  '/pages/poll': { after: 0, poll: true, link: 'poll' },
+};
+const LATE_APP = page(`<nav><a href="https://planted-late.invalid/shell">menu</a><i id="clock"></i></nav><main id="view"></main><script>
+const ROUTES = ${JSON.stringify(LATE_ROUTES)};
+const view = document.getElementById('view');
+setInterval(() => (document.getElementById('clock').textContent = Date.now()), 50);
+let turn = 0;
+async function render() {
+  const mine = ++turn;
+  const path = location.hash.replace(/^#/, '');
+  const route = ROUTES[path];
+  if (!route) return;
+  if (route.same && view.firstChild) return;
+  if (route.api) await fetch(route.api).then((r) => r.text());
+  if (route.after) await new Promise((done) => setTimeout(done, route.after));
+  if (mine !== turn) return;
+  view.innerHTML = '<h1>' + path + '</h1>' + (route.link ? '<a href="https://planted-late.invalid/' + route.link + '">x</a>' : '');
+  if (route.poll) fetch('/api/open').catch(() => {});
+  if (route.forever) {
+    const spin = () => {
+      if (mine !== turn) return;
+      view.querySelector('h1').replaceWith(document.createElement('h1'));
+      setTimeout(spin, 50);
+    };
+    spin();
+  }
+}
+window.addEventListener('hashchange', render);
+render();
+</script>`);
+
+async function walkLate(routes, plan = {}) {
+  const hits = [];
+  const server = createServer((req, res) => {
+    const { pathname } = new URL(req.url, 'http://x');
+    hits.push(pathname);
+    if (pathname === '/api/open') return; // never answered
+    if (pathname === '/api/slow') return void setTimeout(() => res.end('ok'), 1500);
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end(LATE_APP);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const outDir = mkdtempSync(join(tmpdir(), 'ever-browser-late-'));
+  try {
+    const r = await walk({
+      chromium,
+      outDir,
+      plan: {
+        web_url: `http://127.0.0.1:${server.address().port}`,
+        ui_routing: 'hash',
+        routes: routes.map((path) => ({ path })),
+        idle_s: 0,
+        page_timeout_s: 20,
+        ...plan,
+      },
+    });
+    const refs = JSON.parse(readFileSync(join(outDir, 'dom-refs.json'), 'utf8'));
+    const { visits } = JSON.parse(readFileSync(join(outDir, 'visits.json'), 'utf8'));
+    /** What a route was filed with, without the host: the shell's link and the route's own. */
+    const links = (route) => refs.filter((x) => x.route === route).map((x) => new URL(x.url).pathname.slice(1));
+    return { r, visits, links, documents: hits.filter((h) => h === '/').length };
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+test('hash routing: a route that renders late is read once it is on screen, never with the links of the page before it', {
+  skip: !chromium && 'no browser for playwright-core here',
+  timeout: 120000,
+}, async () => {
+  const { r, links, documents } = await walkLate(['/legal/terms', '/pages/late', '/legal/terms', '/pages/data']);
+  assert.deepEqual(r.faults, []);
+  assert.deepEqual(links('/legal/terms'), ['shell', 'terms']);
+  assert.deepEqual(links('/pages/late'), ['shell', 'late'], 'rendered by a timer 1.5 s after the URL changed');
+  assert.deepEqual(links('/pages/data'), ['shell', 'data'], 'rendered once its request answered, 1.5 s later');
+  assert.deepEqual(r.reopened, [], 'each was seen to render in the document already loaded');
+  assert.equal(documents, 1);
+});
+
+test('hash routing: a route that never replaces the page on screen is read in a fresh document', {
+  skip: !chromium && 'no browser for playwright-core here',
+  timeout: 120000,
+}, async () => {
+  const { r, visits, links, documents } = await walkLate(['/legal/terms', '/pages/same']);
+  assert.deepEqual(r.faults, []);
+  assert.deepEqual(links('/pages/same'), ['shell'], 'the view it keeps in the loaded document is that of /legal/terms');
+  assert.deepEqual(r.reopened, ['/pages/same']);
+  assert.equal(visits[1].final_path, '/pages/same');
+  assert.equal(documents, 2);
+});
+
+test('hash routing: a route that never settles is a fault after one retry in a fresh document, and the next route is read', {
+  skip: !chromium && 'no browser for playwright-core here',
+  timeout: 120000,
+}, async () => {
+  const { r, visits, links } = await walkLate(['/legal/terms', '/pages/forever', '/pages/late'], { page_timeout_s: 5 });
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.faults, [
+    'route /pages/forever did not load after one retry: the page did not settle in 5 s: its elements, links or requests kept changing',
+  ]);
+  assert.deepEqual([visits[1].ok, visits[1].attempts, visits[1].reopened], [false, 2, true]);
+  assert.deepEqual(links('/pages/forever'), [], 'nothing of an unsettled page is filed');
+  assert.deepEqual(links('/pages/late'), ['shell', 'late']);
+});
+
+test('hash routing: a data request the app keeps open does not hold the walk, and the visit names it', {
+  skip: !chromium && 'no browser for playwright-core here',
+  timeout: 120000,
+}, async () => {
+  const { r, visits, links } = await walkLate(['/legal/terms', '/pages/poll'], { page_timeout_s: 8 });
+  assert.deepEqual(r.faults, []);
+  assert.deepEqual(links('/pages/poll'), ['shell', 'poll']);
+  assert.equal(visits[0].open_requests, undefined);
+  assert.equal(visits[1].open_requests.length, 1);
+  assert.match(visits[1].open_requests[0], /^GET http:\/\/127\.0\.0\.1:\d+\/api\/open$/);
+});

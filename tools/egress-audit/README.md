@@ -209,7 +209,7 @@ then), in the modes `off`, `loaded_off` and `positive_stats`. The browser (the P
 1.62.1 and the adapter built in) runs in the namespace of its own holder, at the fixed address
 `<subnet>.251` of the sealed default network, with CoreDNS as its only resolver and its own
 sniffer (`browser.pcap`). It signs in with the adapter's `uiLogin`, opens every route of
-`ui-routes.json` (a page that fails to load is retried once, then faults the run), holds the
+`ui-routes.json` (a page that fails to load or never settles is retried once, then faults the run), holds the
 `idle_pages` open for `idle_s` (30) seconds, and writes `browser/browser.har` (no bodies, cookies,
 header values, form or query values), `browser/requests.json`, `browser/dom-refs.json` (every
 `href`, `src`, `srcset`, `action`, `formaction`, `poster`, `ping`, `data`, `xlink:href`, meta
@@ -230,10 +230,16 @@ so it never passes. A sign-in that does not hold (a route that ends on the sign-
 route list generated from a router (its `framework` and `entry`) is generated again in the run and
 a router route it lacks faults, and the report's `browser` section lists the routes that ended
 somewhere else than asked (`redirected`) and whether the route list was compared (`route_list`).
-With hash routing a route opens inside the document already loaded, and an app may drop that
-navigation; a route that ends on the route the page already showed is therefore opened again in a
-fresh document (`reopened` in the report and in `visits.json`), and one that still ends there is
-the app's own redirect.
+A page is read once it has settled: for 500 ms no element of any frame came or went, no URL it points
+at changed, and no request was started or unanswered (text, classes and styles may change). The time
+is counted in answers of the page, so a slow machine gets longer. A data request still unanswered
+after 15 s counts as one the app keeps open; the routes read with one are listed (`open_requests` in
+the report and in `visits.json`).
+With hash routing a route opens inside the document already loaded: there is no load to wait for, the
+page before it stays on screen until the app has rendered the new one, and an app may drop the
+navigation. So the route must also have replaced what was on screen. One that did not, or that ends
+on the route the page already showed, is opened again in a fresh document (`reopened` in the report
+and in `visits.json`); one that still ends there is the app's own redirect.
 Config keys:
 
 | Key | Default | Meaning |
@@ -247,7 +253,7 @@ Config keys:
 | `route_params` | `route-params.json` when present | `{name: value}` or `{"/path/:name": {name: value}}` |
 | `ui_baseline` | `ui-baseline.json` when present | `{base_commit, entries: [{route, attribute, url, reason}]}`, may only shrink |
 | `idle_pages`, `idle_s` | none, `30` | the settings, integrations and catalog routes held open, and for how long (an idle page may not be in `ui_skip_routes`) |
-| `ui_page_timeout_s` | `60` | load timeout per page, before its one retry |
+| `ui_page_timeout_s` | `60` | how long a page may take to load and settle, before its one retry |
 | `ui_skip_routes` | none | `[{path, reason}]`, for example a sign-out route |
 | `ui_expected_requests` | none | `{mode: ["GET /api/ever-stats/status"]}` |
 | `optin_hosts` | `optin-hosts.json` | operator opt-ins, read by `static-hostnames` only |

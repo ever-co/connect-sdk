@@ -331,7 +331,7 @@ function buildBrowserImage({ dir, tag, base, adapterFile, plan, log }) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, 'lib'), { recursive: true });
   copyFileSync(join(HARNESS_DIR, 'browser.mjs'), join(dir, 'browser.mjs'));
-  for (const f of ['dom-refs.mjs', 'har.mjs']) copyFileSync(join(HARNESS_DIR, 'lib', f), join(dir, 'lib', f));
+  for (const f of ['dom-refs.mjs', 'har.mjs', 'settle.mjs']) copyFileSync(join(HARNESS_DIR, 'lib', f), join(dir, 'lib', f));
   if (adapterFile) copyFileSync(adapterFile, join(dir, 'adapter.mjs'));
   cpSync(playwrightCoreDir(), join(dir, 'node_modules', 'playwright-core'), { recursive: true, dereference: true });
   writeFileSync(join(dir, 'package.json'), '{"type":"module","private":true}\n');

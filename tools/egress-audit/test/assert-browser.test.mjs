@@ -70,6 +70,17 @@ test('a clean browser run passes, and its CoreDNS lines are told apart from the 
   assert.equal(report.summary.dns_queries, 1);
   assert.equal(b.checks.f.entries, 3);
   assert.deepEqual(b.reopened, []);
+  assert.deepEqual(b.open_requests, []);
+});
+
+test('the summary names the routes read while a request was still unanswered', () => {
+  const visits = [
+    { route: '/', ok: true, status: 200, path: '/', final_path: '/' },
+    { route: '/chat', ok: true, status: 200, path: '/chat', final_path: '/chat', open_requests: ['GET http://web/api/poll'] },
+  ];
+  const report = evaluate(evidence({ browser: { visits } }));
+  assert.equal(report.exit, 0);
+  assert.deepEqual(report.summary.browser.open_requests, ['/chat: GET http://web/api/poll']);
 });
 
 test('the summary names the routes the walk opened again in a fresh document, apart from the redirects', () => {

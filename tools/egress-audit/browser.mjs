@@ -7,10 +7,12 @@
 //   1. one browser context records a HAR (no bodies), every request and every WebSocket;
 //   2. the adapter's uiLogin(page, ctx) signs in through the product's real sign-in page;
 //   3. every route of the product's ui-routes.json is opened, with its parameters from
-//      route-params.json and the adapter's routeParams(ctx); a page that fails to load is retried
-//      once, then reported as a fault, never as a pass; with hash routing, a route that ends on the
-//      route the page already showed is opened again in a fresh document (the app may have dropped
-//      the navigation), so no route is read from the page it was asked from;
+//      route-params.json and the adapter's routeParams(ctx), and read once the page has settled
+//      (lib/settle.mjs); a page that fails to load or never settles is retried once, then reported
+//      as a fault, never as a pass; with hash routing, a route that ends on the route the page
+//      already showed (the app may have dropped the navigation), or that never replaced the page on
+//      screen, is opened again in a fresh document, so no route is read from the page it was asked
+//      from;
 //   4. the idle pages (settings, integrations, catalog) stay open for idle_s;
 //   5. every frame's DOM references are dumped after each load (and again after the idle time).
 //
@@ -37,6 +39,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pageRefs } from './lib/dom-refs.mjs';
 import { fragmentRoute, redactRouteUrl, redactUrl, sanitizeHar } from './lib/har.mjs';
+import { QUIET_ALONE_MS, QUIET_MS, settle, trackRequests, watchElements, within } from './lib/settle.mjs';
 
 const PARAM = /:(\w+)([+*?]?)/g;
 
@@ -117,27 +120,84 @@ export function fillRoute(pattern, params) {
   return { path: path || '/', missing };
 }
 
-async function visit(page, url, timeoutMs, log, routing) {
+/**
+ * Opens a URL and waits until its page has settled, within timeoutMs. `was` is the route on screen
+ * when a hash route is opened inside the document already loaded, else null (a document is loaded).
+ */
+async function open(page, url, { route, was, timeoutMs, routing, requests }) {
+  const deadline = Date.now() + timeoutMs;
+  const asked = routeOf(redactRouteUrl(url), routing);
+  const shown = () => routeOf(redactRouteUrl(page.url()), routing);
+  // What is on screen before a hash route is opened: the route has rendered once it is replaced.
+  const watch = was === null ? undefined : watchElements(page);
+  if (watch) await within(watch.sample(), timeoutMs);
+  else requests.forget();
+  const res = await page.goto(url, { waitUntil: 'load', timeout: timeoutMs });
+  const status = res?.status() ?? 200;
+  if (status >= 500) throw new Error(`the page answered ${status}`);
+  // A hash route opens in the same document (no load, no answer): the app routes it.
+  const inDocument = watch !== undefined && res === null;
+  // A single-page app may keep a connection open (polling, a socket): load is enough then.
+  if (!inDocument) await page.waitForLoadState('networkidle', { timeout: Math.min(15000, timeoutMs) }).catch(() => {});
+  const { refs, rendered, held } = await settle(page, {
+    requests,
+    watch,
+    route,
+    redact: redactUrl,
+    deadline,
+    budgetMs: timeoutMs,
+    quietMs: routing === 'hash' && !inDocument ? QUIET_ALONE_MS : QUIET_MS,
+    mustRender: inDocument && was !== asked,
+    gaveUp: () => shown() === was,
+  });
+  const final = redactRouteUrl(page.url());
+  const open_requests = [...new Set(held.map((r) => `${r.method} ${redactUrl(r.url)}`))];
+  return {
+    visit: { ok: true, status, final, final_path: routeOf(final, routing), ...(open_requests.length > 0 ? { open_requests } : {}) },
+    refs,
+    // The page asked for is the one that was read, not the one it was asked from.
+    own: !inDocument || was === asked || rendered,
+  };
+}
+
+/**
+ * Visits a route: opens it, once more in a fresh document when that fails, and with hash routing also
+ * when what is on screen is not known to be its own page. Answers {visit, refs}.
+ */
+async function visit(page, url, opts) {
+  const { log, route, routing } = opts;
+  const asked = routeOf(redactRouteUrl(url), routing);
+  let was = routing === 'hash' ? routeOf(redactRouteUrl(page.url()), routing) : null;
+  let reopened = false;
   let last = 'no answer';
+  const fresh = async () => {
+    if (routing !== 'hash') return;
+    // A blank page that does not open only leaves the next load to start the app over the old one.
+    await page.goto('about:blank').catch((error) => log(`open about:blank before ${route}: ${firstLine(error)}`));
+    was = null;
+    reopened = true;
+  };
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
-      const res = await page.goto(url, { waitUntil: 'load', timeout: timeoutMs });
-      const status = res?.status() ?? 200;
-      if (status >= 500) throw new Error(`the page answered ${status}`);
-      // A single-page app may keep a connection open (polling, a socket): load is enough then.
-      await page.waitForLoadState('networkidle', { timeout: Math.min(15000, timeoutMs) }).catch(() => {});
-      await page.waitForTimeout(500);
-      // A hash route opens in the same document (no load, no answer): the app routes it.
-      const final = redactRouteUrl(page.url());
-      return { ok: true, status, final, final_path: routeOf(final, routing), attempts: attempt };
+      let seen = await open(page, url, { ...opts, was });
+      // With hash routing a route opens inside the document already loaded, and the app may drop
+      // that navigation (a router puts the URL back when a navigation of the page it leaves
+      // supersedes it), or keep the view it shows: the page then still shows the route it was on,
+      // and that route's references would be filed under one that never rendered. Such a route is
+      // opened again in a fresh document (about:blank first), so the app starts at it; one that
+      // still ends where the page was is the app's own redirect, and is read as one.
+      if (was !== null && (!seen.own || (seen.visit.final_path === was && was !== asked))) {
+        await fresh();
+        seen = await open(page, url, { ...opts, was });
+      }
+      return { visit: { ...seen.visit, attempts: attempt, ...(reopened ? { reopened: true } : {}) }, refs: seen.refs };
     } catch (error) {
-      last = String(error.message ?? error)
-        .split('\n')[0]
-        .slice(0, 200);
+      last = firstLine(error);
       log(`open ${redactUrl(url)} (attempt ${attempt}): ${last}`);
+      if (attempt === 1) await fresh();
     }
   }
-  return { ok: false, error: last, attempts: 2 };
+  return { visit: { ok: false, error: last, attempts: 2, ...(reopened ? { reopened: true } : {}) }, refs: [] };
 }
 
 const firstLine = (error) =>
@@ -223,6 +283,7 @@ export async function walk({ chromium, plan, adapter = {}, outDir, log = () => {
       });
     }
     const page = await context.newPage();
+    const answers = trackRequests(page);
     const ctx = {
       // baseUrl + a route path is the route's URL (web_url/# with hash routing); so is routeUrl(path).
       baseUrl: routing === 'hash' ? `${base}/#` : base,
@@ -292,8 +353,23 @@ export async function walk({ chromium, plan, adapter = {}, outDir, log = () => {
       }
       if (!opened)
         faults.push('adapter uiLogin opened no page: the sign-in must go through the product sign-in page (page.goto, then the form)');
-      detect(page.url());
-      refs.push(...(await pageRefs(page, routeOf(redactRouteUrl(page.url()), routing ?? 'path'), redactUrl)));
+      try {
+        // The URL may change before the page after the sign-in is on screen.
+        const landed = await settle(page, {
+          requests: answers,
+          route: '',
+          redact: redactUrl,
+          deadline: Date.now() + timeoutMs,
+          budgetMs: timeoutMs,
+          quietMs: QUIET_ALONE_MS,
+        });
+        detect(page.url());
+        const at = routeOf(redactRouteUrl(page.url()), routing ?? 'path');
+        refs.push(...landed.refs.map((r) => ({ ...r, route: at })));
+      } catch (error) {
+        detect(page.url());
+        faults.push(`the page after the sign-in could not be read: ${firstLine(error)}`);
+      }
     }
     routing ??= 'path';
     let params = {};
@@ -320,35 +396,20 @@ export async function walk({ chromium, plan, adapter = {}, outDir, log = () => {
       }
       const url = routeUrl(base, path, routing);
       const asked = routeOf(redactRouteUrl(url), routing);
-      // With hash routing a route opens inside the document already loaded, and the app may drop
-      // that navigation (a router puts the URL back when a navigation of the page it leaves
-      // supersedes it): the page then still shows the route it was on, and that route's references
-      // would be filed under one that never rendered. A route that ends where the page was is
-      // opened again in a fresh document (about:blank first), so the app starts at it; one that
-      // still ends there is the app's own redirect, and is read as one.
-      const was = routing === 'hash' ? routeOf(redactRouteUrl(page.url()), routing) : null;
-      let v = await visit(page, url, timeoutMs, log, routing);
-      let reopened = false;
-      if (v.ok && was !== null && v.final_path === was && v.final_path !== asked) {
-        // A blank page that does not open only leaves the next load to start the app over the old one.
-        await page.goto('about:blank').catch((error) => log(`open about:blank before ${route.path}: ${firstLine(error)}`));
-        v = await visit(page, url, timeoutMs, log, routing);
-        reopened = true;
-      }
+      const seen = await visit(page, url, { route: route.path, timeoutMs, log, routing, requests: answers });
       const row = {
         route: route.path,
         url: redactRouteUrl(url),
         path: asked,
         idle: idle.has(route.path),
-        ...v,
-        ...(reopened ? { reopened: true } : {}),
+        ...seen.visit,
       };
       visits.push(row);
-      if (!v.ok) {
-        faults.push(`route ${route.path} did not load after one retry: ${v.error}`);
+      if (!row.ok) {
+        faults.push(`route ${route.path} did not load after one retry: ${row.error}`);
         continue;
       }
-      refs.push(...(await pageRefs(page, route.path, redactUrl)));
+      refs.push(...seen.refs);
       if (row.idle) {
         await page.waitForTimeout((plan.idle_s ?? 30) * 1000);
         row.idle_s = plan.idle_s ?? 30;
