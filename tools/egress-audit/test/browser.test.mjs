@@ -440,14 +440,19 @@ async function render() {
 }
 window.addEventListener('hashchange', render);
 render();
-</script>`);
+</script><script async src="/part.js"></script>`);
 
-async function walkLate(routes, plan = {}) {
+async function walkLate(routes, plan = {}, { hangOnce = false } = {}) {
   const hits = [];
   const server = createServer((req, res) => {
     const { pathname } = new URL(req.url, 'http://x');
     hits.push(pathname);
     if (pathname === '/api/open') return; // never answered
+    if (pathname === '/part.js') {
+      // What the document loads with: the first time, it may never come.
+      if (!hangOnce || hits.filter((h) => h === '/part.js').length > 1) res.end('');
+      return;
+    }
     if (pathname === '/api/slow') return void setTimeout(() => res.end('ok'), 1500);
     res.writeHead(200, { 'content-type': 'text/html' });
     res.end(LATE_APP);
@@ -529,4 +534,19 @@ test('hash routing: a request the app keeps open, or a poll, does not hold the w
   assert.match(visits[1].open_requests[0], /^GET http:\/\/127\.0\.0\.1:\d+\/api\/open$/);
   // A poll is not held against its page either, and needs no waiting out.
   assert.deepEqual(links('/pages/poll'), ['shell', 'poll']);
+});
+
+test('hash routing: after a document that never finished loading, the retry and the next routes start in a new one', {
+  skip: !chromium && 'no browser for playwright-core here',
+  timeout: 120000,
+}, async () => {
+  const { r, visits, links, documents } = await walkLate(['/legal/terms', '/pages/data'], { page_timeout_s: 8 }, { hangOnce: true });
+  assert.deepEqual(r.faults, []);
+  assert.deepEqual(
+    visits.map((v) => v.attempts),
+    [2, 1],
+  );
+  assert.deepEqual(links('/legal/terms'), ['shell', 'terms']);
+  assert.deepEqual(links('/pages/data'), ['shell', 'data']);
+  assert.equal(documents, 2);
 });
