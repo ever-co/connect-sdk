@@ -1,24 +1,26 @@
 // When a page of the browser walk is ready to be read. A page has settled once it has been quiet for
-// a while: no element of any frame's body came or went, no URL it points at changed, and no request
-// was started or is still unanswered. Text, classes and styles may change (a clock, a chart).
+// a while: the elements of every frame and the URLs they point at stayed the same, and no request was
+// started or is still unanswered. Text, classes and styles may change (a clock, a chart), an element
+// may be replaced by its like, and a request the page already had an answer to may be made again (a
+// poll).
 //
 // Quiet is counted in samples the page itself answered, not in time that passed: a page that gets
 // little processor time answers late, so it is given longer.
 //
 // A route opened inside the document already loaded (hash routing) has to show more than quiet: the
 // page of the route before is quiet too, for as long as the new one is on its way. It has rendered
-// once an element that was on screen before the navigation is gone and a new one is there. A route
-// that shows no such thing (a router that keeps the view, one that dropped the navigation) is not
-// taken as rendered: browser.mjs opens it again in a fresh document.
+// once elements that were on screen before the navigation made way for others. A route that shows no
+// such thing (a router that keeps the view, one that dropped the navigation) is not taken as
+// rendered: browser.mjs opens it again in a fresh document.
 import { pageRefs } from './dom-refs.mjs';
 
 /** Between two samples, and what one quiet sample counts for. */
 const TICK_MS = 100;
-/** Quiet that settles a page. */
-export const QUIET_MS = 500;
+/** Quiet that settles a route that has replaced the page before it. */
+export const QUIET_MS = 1000;
 /**
- * Quiet that settles a page nothing else speaks for: an app that starts in a fresh document (its
- * code may still be compiled while nothing moves) and the page a sign-in ends on.
+ * Quiet that settles a page nothing else speaks for: one that a document was loaded for (an app that
+ * starts may compile its code, or wait on a timer, while nothing moves) and the one a sign-in ends on.
  */
 export const QUIET_ALONE_MS = 2000;
 /** Quiet after which a route that did not replace the page before it is no longer waited for. */
@@ -31,28 +33,36 @@ const NOT_AWAITED = new Set(['websocket', 'eventsource', 'ping', 'media']);
 /** What a route is rendered with: waited for however long it takes. */
 const CODE = new Set(['document', 'script', 'stylesheet']);
 
-/** Follows a page's requests: how many it started, which are unanswered, which it keeps open. */
+/** Follows a page's requests: how many new ones it made, which are unanswered, which it keeps open. */
 export function trackRequests(page) {
   const open = new Map();
-  let started = 0;
+  let answered = new Set();
+  let made = 0;
   page.on('request', (r) => {
     const type = r.resourceType();
-    if (NOT_AWAITED.has(type)) return;
-    started += 1;
-    open.set(r, { at: Date.now(), type });
+    const key = `${r.method()} ${r.url()} ${r.postData() ?? ''}`;
+    if (NOT_AWAITED.has(type) || answered.has(key)) return;
+    made += 1;
+    open.set(r, { at: Date.now(), type, key });
   });
-  const answered = (r) => open.delete(r);
-  page.on('requestfinished', answered);
-  page.on('requestfailed', answered);
+  const ended = (r) => {
+    if (open.has(r)) answered.add(open.get(r).key);
+    open.delete(r);
+  };
+  page.on('requestfinished', ended);
+  page.on('requestfailed', ended);
   return {
-    /** What a document that is being left still waits for concerns no route any more. */
-    forget: () => open.clear(),
+    /** A route is about to be opened: each request is new again. With a new document, none is awaited. */
+    begin({ document }) {
+      answered = new Set();
+      if (document) open.clear();
+    },
     state(heldOpenMs) {
       const waiting = [];
       const held = [];
       for (const [r, { at, type }] of open)
         (CODE.has(type) || Date.now() - at < heldOpenMs ? waiting : held).push({ method: r.method(), url: r.url() });
-      return { started, waiting, held };
+      return { made, waiting, held };
     },
   };
 }
@@ -60,7 +70,8 @@ export function trackRequests(page) {
 /**
  * Runs in the page (serialised by Playwright, so it uses nothing from this module): answers a
  * function that compares the elements of the body, open shadow roots included, with those of its last
- * call (same) and with those of its first (swapped: one is gone and another is there).
+ * call (same: like for like) and with those of its first (swapped: one is gone, another is there, and
+ * not just in its place, as when a clock is drawn anew).
  */
 function elementProbe() {
   const read = () => {
@@ -72,19 +83,20 @@ function elementProbe() {
       }
     };
     visit(document.body ?? document);
-    return all;
+    const like = all.map((el) => `${el.localName} ${el.getAttribute('href') ?? el.getAttribute('src') ?? ''}`).join('\n');
+    return { all, like };
   };
   const first = read();
-  const known = new Set(first);
-  let last = first;
+  const known = new Set(first.all);
+  let last = first.like;
   let swapped = false;
   return () => {
     const now = read();
-    const same = now.length === last.length && now.every((el, i) => el === last[i]);
-    last = now;
-    if (!swapped && !same) {
-      const current = new Set(now);
-      swapped = first.some((el) => !current.has(el)) && now.some((el) => !known.has(el));
+    const same = now.like === last;
+    last = now.like;
+    if (!swapped && now.like !== first.like) {
+      const current = new Set(now.all);
+      swapped = first.all.some((el) => !current.has(el)) && now.all.some((el) => !known.has(el));
     }
     return { same, swapped };
   };
@@ -137,16 +149,20 @@ export async function within(promise, ms) {
 }
 
 /**
- * Waits until the page has settled and answers {refs, rendered, held[]}: its references as they were
- * all through the quiet time (each with `route`), whether the page of the watch's first sample was
- * replaced, and the requests it keeps open ({method, url}, not redacted). opts: {requests (trackRequests), watch (watchElements,
- * by default one that starts here), route, redact, quietMs, deadline (ms since the epoch), budgetMs
- * (the time the deadline gave, for the message), mustRender (a page that is quiet but not replaced is
- * waited for longer), gaveUp() (a page that is quiet and not replaced will not be)}. Throws when the
- * page has not settled by the deadline.
+ * Waits until the page has settled. opts:
+ *   requests   trackRequests(page)
+ *   watch      watchElements(page), sampled before the navigation; by default one that starts here
+ *   route, redact   as pageRefs takes them
+ *   quietMs    how long the page has to be quiet
+ *   deadline, budgetMs   when to give up (ms since the epoch), and the time that gave (for the message)
+ *   mustRender   a page that is quiet but did not replace the one before it is waited for longer
+ *   gaveUp()   true when such a page is not going to (the app put the URL back)
+ * Answers {refs, rendered, held[]}: the page's references as they were all through the quiet time,
+ * whether it replaced the page of the watch's first sample, and the requests it keeps open ({method,
+ * url}, not redacted). Throws when the page has not settled by the deadline.
  */
 export async function settle(page, opts) {
-  const { requests, route, redact, quietMs = QUIET_MS, deadline, budgetMs, mustRender = false, gaveUp = () => false } = opts;
+  const { requests, route, redact, quietMs = QUIET_ALONE_MS, deadline, budgetMs, mustRender = false, gaveUp = () => false } = opts;
   const watch = opts.watch ?? watchElements(page);
   const heldOpenMs = Math.min(HELD_OPEN_MS, budgetMs / 2);
   let why = 'it did not answer';
@@ -155,8 +171,8 @@ export async function settle(page, opts) {
   try {
     while (Date.now() < deadline) {
       const [elements, refs] = await within(Promise.all([watch.sample(), pageRefs(page, route, redact)]), deadline - Date.now());
-      const { started, waiting, held } = requests.state(heldOpenMs);
-      const now = `${started} ${JSON.stringify(refs)}`;
+      const { made, waiting, held } = requests.state(heldOpenMs);
+      const now = `${made} ${JSON.stringify(refs)}`;
       const still = elements.same && now === before && waiting.length === 0;
       before = now;
       quiet = still ? quiet + TICK_MS : 0;
@@ -169,7 +185,7 @@ export async function settle(page, opts) {
   } catch (error) {
     if (Date.now() < deadline) throw error;
   } finally {
-    await watch.dispose();
+    void watch.dispose(); // not awaited: a page that hangs answers this no more than the rest
   }
   throw new Error(`the page did not settle in ${Math.round(budgetMs / 1000)} s: ${why}`);
 }

@@ -402,20 +402,22 @@ test('hash routing: a sign-in that does not hold is seen; a path-routed walk of 
 // A hash-routed app that renders late, as a big one does on a busy machine: the URL changes at once
 // and the page of the route before stays on screen until the new view is there. Each route says how:
 // {after} ms later from a timer, or once its {api} answered; `same` keeps the elements on screen (a
-// router that reuses the view); `forever` replaces an element without end; `poll` leaves a request
-// open for good. It needs no sign-in. The shell (its menu link, a clock that ticks) is on every page.
+// router that reuses the view); `forever` adds elements without end; `open` leaves a request open for
+// good; `poll` asks for the same thing again and again. It needs no sign-in. The shell (its menu link,
+// a clock drawn anew all the time) is on every page.
 const LATE_ROUTES = {
   '/legal/terms': { after: 0, link: 'terms' },
   '/pages/late': { after: 1500, link: 'late' },
   '/pages/data': { after: 0, api: '/api/slow', link: 'data' },
   '/pages/same': { after: 0, same: true },
   '/pages/forever': { after: 0, forever: true, link: 'forever' },
+  '/pages/open': { after: 0, open: true, link: 'open' },
   '/pages/poll': { after: 0, poll: true, link: 'poll' },
 };
 const LATE_APP = page(`<nav><a href="https://planted-late.invalid/shell">menu</a><i id="clock"></i></nav><main id="view"></main><script>
 const ROUTES = ${JSON.stringify(LATE_ROUTES)};
 const view = document.getElementById('view');
-setInterval(() => (document.getElementById('clock').textContent = Date.now()), 50);
+setInterval(() => (document.getElementById('clock').innerHTML = '<b>' + Date.now() + '</b>'), 50);
 let turn = 0;
 async function render() {
   const mine = ++turn;
@@ -427,15 +429,14 @@ async function render() {
   if (route.after) await new Promise((done) => setTimeout(done, route.after));
   if (mine !== turn) return;
   view.innerHTML = '<h1>' + path + '</h1>' + (route.link ? '<a href="https://planted-late.invalid/' + route.link + '">x</a>' : '');
-  if (route.poll) fetch('/api/open').catch(() => {});
-  if (route.forever) {
-    const spin = () => {
-      if (mine !== turn) return;
-      view.querySelector('h1').replaceWith(document.createElement('h1'));
-      setTimeout(spin, 50);
-    };
-    spin();
-  }
+  if (route.open) fetch('/api/open').catch(() => {});
+  const again = (act) => {
+    if (mine !== turn) return;
+    act();
+    setTimeout(again, 100, act);
+  };
+  if (route.poll) again(() => fetch('/api/poll').catch(() => {}));
+  if (route.forever) again(() => view.append(document.createElement('p')));
 }
 window.addEventListener('hashchange', render);
 render();
@@ -516,14 +517,16 @@ test('hash routing: a route that never settles is a fault after one retry in a f
   assert.deepEqual(links('/pages/late'), ['shell', 'late']);
 });
 
-test('hash routing: a data request the app keeps open does not hold the walk, and the visit names it', {
+test('hash routing: a request the app keeps open, or a poll, does not hold the walk; the visit names the open one', {
   skip: !chromium && 'no browser for playwright-core here',
   timeout: 120000,
 }, async () => {
-  const { r, visits, links } = await walkLate(['/legal/terms', '/pages/poll'], { page_timeout_s: 8 });
+  const { r, visits, links } = await walkLate(['/legal/terms', '/pages/open', '/pages/poll'], { page_timeout_s: 8 });
   assert.deepEqual(r.faults, []);
-  assert.deepEqual(links('/pages/poll'), ['shell', 'poll']);
+  assert.deepEqual(links('/pages/open'), ['shell', 'open']);
   assert.equal(visits[0].open_requests, undefined);
   assert.equal(visits[1].open_requests.length, 1);
   assert.match(visits[1].open_requests[0], /^GET http:\/\/127\.0\.0\.1:\d+\/api\/open$/);
+  // A poll is not held against its page either, and needs no waiting out.
+  assert.deepEqual(links('/pages/poll'), ['shell', 'poll']);
 });

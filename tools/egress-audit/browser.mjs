@@ -131,14 +131,12 @@ async function open(page, url, { route, was, timeoutMs, routing, requests }) {
   // What is on screen before a hash route is opened: the route has rendered once it is replaced.
   const watch = was === null ? undefined : watchElements(page);
   if (watch) await within(watch.sample(), timeoutMs);
-  else requests.forget();
+  requests.begin({ document: watch === undefined });
   const res = await page.goto(url, { waitUntil: 'load', timeout: timeoutMs });
   const status = res?.status() ?? 200;
   if (status >= 500) throw new Error(`the page answered ${status}`);
   // A hash route opens in the same document (no load, no answer): the app routes it.
   const inDocument = watch !== undefined && res === null;
-  // A single-page app may keep a connection open (polling, a socket): load is enough then.
-  if (!inDocument) await page.waitForLoadState('networkidle', { timeout: Math.min(15000, timeoutMs) }).catch(() => {});
   const { refs, rendered, held } = await settle(page, {
     requests,
     watch,
@@ -146,7 +144,7 @@ async function open(page, url, { route, was, timeoutMs, routing, requests }) {
     redact: redactUrl,
     deadline,
     budgetMs: timeoutMs,
-    quietMs: routing === 'hash' && !inDocument ? QUIET_ALONE_MS : QUIET_MS,
+    quietMs: inDocument ? QUIET_MS : QUIET_ALONE_MS,
     mustRender: inDocument && was !== asked,
     gaveUp: () => shown() === was,
   });
@@ -361,7 +359,6 @@ export async function walk({ chromium, plan, adapter = {}, outDir, log = () => {
           redact: redactUrl,
           deadline: Date.now() + timeoutMs,
           budgetMs: timeoutMs,
-          quietMs: QUIET_ALONE_MS,
         });
         detect(page.url());
         const at = routeOf(redactRouteUrl(page.url()), routing ?? 'path');
