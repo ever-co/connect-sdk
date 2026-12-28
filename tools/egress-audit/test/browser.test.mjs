@@ -400,14 +400,16 @@ test('hash routing: a sign-in that does not hold is seen; a path-routed walk of 
 });
 
 // A hash-routed app that renders late, as a big one does on a busy machine: the URL changes at once
-// and the page of the route before stays on screen until the new view is there. Each route says how:
-// {after} ms later from a timer, or once its {api} answered; `same` keeps the elements on screen (a
-// router that reuses the view); `forever` adds elements without end; `open` leaves a request open for
-// good; `poll` asks for the same thing again and again; `turns` shows two links in turn. It needs no
-// sign-in. The shell (its menu link, a clock drawn anew all the time) is on every page.
+// and the page of the route before stays on screen until the new view is there. Each route says
+// how: {after} ms later from a timer, or once its {api} answered; `same` keeps the elements on
+// screen (a router that reuses the view); `forever` adds elements without end; `open` leaves a
+// request open for good; `poll` asks for the same thing again and again; `turns` shows three links
+// and elements in turn, until it is replaced. It needs no sign-in. The shell (its menu link, a
+// clock drawn anew all the time) is on every page.
 const LATE_ROUTES = {
   '/legal/terms': { after: 0, link: 'terms' },
   '/pages/late': { after: 1500, link: 'late' },
+  '/pages/later': { after: 4800, link: 'later' },
   '/pages/data': { after: 0, api: '/api/slow', link: 'data' },
   '/pages/same': { after: 0, same: true },
   '/pages/forever': { after: 0, forever: true, link: 'forever' },
@@ -437,14 +439,18 @@ async function render() {
     setTimeout(again, 100, act);
   };
   if (route.poll) again(() => fetch('/api/poll').catch(() => {}));
-  let odd = false;
-  if (route.turns)
-    again(() => {
-      odd = !odd;
-      view.querySelector('a').href = 'https://planted-late.invalid/' + (odd ? 'odd' : 'even');
-      if (odd) view.append(document.createElement('p'));
-      else view.lastChild.remove();
-    });
+  if (route.turns) {
+    const [link, shown] = [view.querySelector('a'), view.appendChild(document.createElement('div'))];
+    let n = 0;
+    const next = () => {
+      if (!shown.isConnected) return;
+      link.href = 'https://planted-late.invalid/' + ['one', 'two', 'three'][n % 3];
+      shown.replaceChildren(document.createElement(['p', 'i', 'b'][n % 3]));
+      n += 1;
+      setTimeout(next, 150);
+    };
+    next();
+  }
   if (route.forever) again(() => view.append(document.createElement('p')));
 }
 window.addEventListener('hashchange', render);
@@ -536,9 +542,11 @@ test('hash routing: a page that goes round (an animation, a carousel of links) s
   skip: !chromium && 'no browser for playwright-core here',
   timeout: 120000,
 }, async () => {
-  const { r, links } = await walkLate(['/legal/terms', '/pages/turns']);
+  const { r, links } = await walkLate(['/legal/terms', '/pages/turns', '/pages/later']);
   assert.deepEqual(r.faults, []);
-  assert.deepEqual(links('/pages/turns').sort(), ['even', 'odd', 'shell']);
+  assert.deepEqual(links('/pages/turns').sort(), ['one', 'shell', 'three', 'two']);
+  // The page before goes round until it is replaced: that is not the next one on screen.
+  assert.deepEqual(links('/pages/later'), ['shell', 'later']);
 });
 
 test('hash routing: a request the app keeps open, or a poll, does not hold the walk; the visit names the open one', {

@@ -9,8 +9,9 @@
 //
 // A route opened inside the document already loaded (hash routing) has to show more than quiet: the
 // page of the route before is quiet too, for as long as the new one is on its way. It has rendered
-// once elements that were on screen before the navigation made way for others. A route that shows no
-// such thing (a router that keeps the view, one that dropped the navigation) is not taken as
+// once elements that were on screen before the navigation made way for others, and it does not look
+// like the page before ever did (which may have an animation of its own). A route that shows no such
+// thing (a router that keeps the view, one that dropped the navigation) is not taken as
 // rendered: browser.mjs opens it again in a fresh document.
 import { pageRefs } from './dom-refs.mjs';
 
@@ -67,9 +68,9 @@ export function trackRequests(page) {
 
 /**
  * Runs in the page (serialised by Playwright, so it uses nothing from this module): answers a
- * function that looks at the elements of the body, open shadow roots included, and tells whether it
- * saw them like this before (known), and whether elements of its first look made way for others
- * (swapped; not just for their like, as when a clock is drawn anew).
+ * function that looks at the elements of the body, open shadow roots included, and tells what they
+ * look like (a number), whether it saw them like this before (known), and whether elements of its
+ * first look made way for others (swapped; not just for their like, as when a clock is drawn anew).
  */
 function elementProbe() {
   const look = () => {
@@ -91,30 +92,40 @@ function elementProbe() {
   const first = look();
   const before = new Set(first.all);
   const seen = new Set([first.like]);
-  let swapped = false;
   return () => {
     const { all, like } = look();
     const known = seen.has(like);
     seen.add(like);
-    if (!swapped && like !== first.like) {
-      const now = new Set(all);
-      swapped = first.all.some((el) => !now.has(el)) && all.some((el) => !before.has(el));
-    }
-    return { known, swapped };
+    const swapped = like !== first.like && first.all.some((el) => !el.isConnected) && all.some((el) => !before.has(el));
+    return { like, known, swapped };
   };
 }
 
-/** Watches the elements of every frame of a page from its first sample on. */
-export function watchElements(page) {
+/** Per page: what its main frame looked like while last watched, the looks of the page before left out. */
+const looks = new WeakMap();
+
+/**
+ * Watches the elements of every frame of a page from its first sample on. `loaded`: a document was
+ * just loaded, so what the page looked like before is of no use.
+ */
+export function watchElements(page, { loaded = false } = {}) {
   const probes = new Map();
+  const old = (loaded ? undefined : looks.get(page)) ?? new Set();
+  const own = new Set();
+  looks.set(page, own);
+  let reloaded = false;
   let swapped = false;
+  const lookOfMain = (seen) => {
+    swapped = reloaded || (seen.swapped && !old.has(seen.like));
+    if (!old.has(seen.like)) own.add(seen.like);
+  };
   const look = async (frame) => {
     const main = frame === page.mainFrame();
     const probe = probes.get(frame);
     try {
       if (probe?.handle) {
         const seen = await probe.handle.evaluate((sample) => sample());
-        if (main && seen.swapped) swapped = true;
+        if (main) lookOfMain(seen);
         return seen.known;
       }
       probes.set(frame, { handle: await frame.evaluateHandle(elementProbe) });
@@ -122,7 +133,7 @@ export function watchElements(page) {
     } catch {
       // Another document loaded in the frame, or it went away. An inner frame that stays unreadable
       // is quiet (there is nothing in it to read either); the page itself never is.
-      if (main && probe?.handle) swapped = true;
+      if (main && probe?.handle) reloaded = true;
       probes.set(frame, { handle: null });
       return !main && probe !== undefined && probe.handle === null;
     }
@@ -180,7 +191,8 @@ function quietTime(redact) {
 /**
  * Waits until the page has settled. opts:
  *   requests   trackRequests(page)
- *   watch      watchElements(page), sampled before the navigation; by default one that starts here
+ *   watch      watchElements(page), sampled before a navigation inside the document; by default one
+ *              that starts here, for a document just loaded
  *   route, redact   as pageRefs takes them
  *   deadline, budgetMs   when to give up (ms since the epoch), and the time that gave (for the message)
  *   toRender() true while the page is still to replace the one of the watch's first sample: a quiet
@@ -191,7 +203,7 @@ function quietTime(redact) {
  */
 export async function settle(page, opts) {
   const { requests, route, redact, deadline, budgetMs, toRender = () => false } = opts;
-  const { watch = watchElements(page) } = opts;
+  const { watch = watchElements(page, { loaded: true }) } = opts;
   const heldOpenMs = Math.min(HELD_OPEN_MS, budgetMs / 2);
   const time = quietTime(redact);
   try {
