@@ -38,6 +38,7 @@ test('the harness finds the bundled mock and its contract files', () => {
     'egress-audit/ever-hosts.json',
     'egress-audit/browser.mjs',
     'egress-audit/lib/dom-refs.mjs',
+    'egress-audit/lib/settle.mjs',
     'egress-audit/routes/angular.mjs',
     'egress-audit/presets/signin-only.json',
     'egress-audit/selftest/ui-leaky/index.html',

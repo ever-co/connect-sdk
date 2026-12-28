@@ -22,7 +22,7 @@ A run with a `web_service` in its config (and `--legs api,browser`, the default 
 
 1. records a HAR (no bodies), every request and every WebSocket of one browser context;
 2. signs in through the product's real sign-in page (the adapter's `uiLogin`); the first page `uiLogin` opens is the sign-in page (with hash routing, the route that page shows until the sign-in form is first used, so the app's own redirect to its sign-in route counts; `ui_sign_in_route` names it instead);
-3. opens every route of the product's `ui-routes.json`, with parameter values from `route-params.json` and the adapter's `routeParams`; a page that fails to load is retried once, then reported as a fault; with hash routing, a route that ends on the route the page already showed (an app may drop a navigation inside the loaded document) is opened again in a fresh document, and is listed as `reopened` (from `1.0.0-rc.10`);
+3. opens every route of the product's `ui-routes.json`, with parameter values from `route-params.json` and the adapter's `routeParams`; each page is read once it has settled (for 2 s it shows no element or URL it had not shown before, and no request is unanswered or new); a page that fails to load or never settles is retried once, then reported as a fault; with hash routing, a route that ends on the route the page already showed (an app may drop a navigation inside the loaded document), or that never replaced the page on screen, is opened again in a fresh document, and is listed as `reopened`;
 4. holds each idle page (settings, integrations, catalog) open for `idle_s` seconds (30 by default);
 5. dumps every URL the rendered page points at, in every frame and open shadow root: `href`, `src`, `srcset`, `action`, `formaction`, `poster`, `ping`, `data`, `xlink:href`, a meta refresh and `url()` in a `style` attribute.
 
@@ -126,7 +126,7 @@ Keys of `egress-audit.config.json` for the browser leg (schema: `tools/egress-au
 | `ui_baseline` | `ui-baseline.json` when present | the DOM baseline |
 | `idle_pages` | none | routes held open for `idle_s` (never also in `ui_skip_routes`) |
 | `idle_s` | `30` | seconds per idle page |
-| `ui_page_timeout_s` | `60` | seconds a page may take to load, before its one retry |
+| `ui_page_timeout_s` | `60` | seconds a page may take to load and settle, before its one retry |
 | `ui_skip_routes` | none | `[{path, reason}]`: routes not opened |
 | `ui_expected_requests` | none | the positive control per mode, for example `{"positive_stats": ["GET /api/ever-stats/status"]}`; required for `positive_stats` |
 | `optin_hosts` | `optin-hosts.json` | the opt-in list (static scan only) |
