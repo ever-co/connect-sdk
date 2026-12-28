@@ -16,13 +16,11 @@ import { pageRefs } from './dom-refs.mjs';
 
 /** Between two samples, and what one quiet sample counts for. */
 const TICK_MS = 100;
-/** Quiet that settles a route that has replaced the page before it. */
-export const QUIET_MS = 1000;
 /**
- * Quiet that settles a page nothing else speaks for: one that a document was loaded for (an app that
- * starts may compile its code, or wait on a timer, while nothing moves) and the one a sign-in ends on.
+ * Quiet that settles a page. An app may compile code or wait on a timer while nothing moves: on a
+ * real product, one route in 56 went on to another page after more than a second of quiet.
  */
-export const QUIET_ALONE_MS = 2000;
+const QUIET_MS = 2000;
 /** Quiet after which a route that did not replace the page before it is no longer waited for. */
 const NOT_RENDERED_MS = 5000;
 /** A data request unanswered for this long is one the app keeps open (a long poll, a stream). */
@@ -153,7 +151,6 @@ export async function within(promise, ms) {
  *   requests   trackRequests(page)
  *   watch      watchElements(page), sampled before the navigation; by default one that starts here
  *   route, redact   as pageRefs takes them
- *   quietMs    how long the page has to be quiet
  *   deadline, budgetMs   when to give up (ms since the epoch), and the time that gave (for the message)
  *   mustRender   a page that is quiet but did not replace the one before it is waited for longer
  *   gaveUp()   true when such a page is not going to (the app put the URL back)
@@ -162,7 +159,7 @@ export async function within(promise, ms) {
  * url}, not redacted). Throws when the page has not settled by the deadline.
  */
 export async function settle(page, opts) {
-  const { requests, route, redact, quietMs = QUIET_ALONE_MS, deadline, budgetMs, mustRender = false, gaveUp = () => false } = opts;
+  const { requests, route, redact, deadline, budgetMs, mustRender = false, gaveUp = () => false } = opts;
   const watch = opts.watch ?? watchElements(page);
   const heldOpenMs = Math.min(HELD_OPEN_MS, budgetMs / 2);
   let why = 'it did not answer';
@@ -178,7 +175,7 @@ export async function settle(page, opts) {
       quiet = still ? quiet + TICK_MS : 0;
       if (waiting.length > 0) why = `${waiting.length} request(s) unanswered, for example ${waiting[0].method} ${redact(waiting[0].url)}`;
       else if (!still) why = 'its elements, links or requests kept changing';
-      if (quiet >= quietMs && (!mustRender || elements.swapped || quiet >= NOT_RENDERED_MS || gaveUp()))
+      if (quiet >= QUIET_MS && (!mustRender || elements.swapped || quiet >= NOT_RENDERED_MS || gaveUp()))
         return { refs, rendered: elements.swapped, held };
       await page.waitForTimeout(TICK_MS);
     }

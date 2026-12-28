@@ -231,11 +231,11 @@ route list generated from a router (its `framework` and `entry`) is generated ag
 a router route it lacks faults, and the report's `browser` section lists the routes that ended
 somewhere else than asked (`redirected`) and whether the route list was compared (`route_list`).
 A page is read once it has settled: the elements of every frame and the URLs they point at stayed the
-same, and no new request was made or is unanswered, for 1 s in the document already loaded and for 2 s
-after a load. Text, classes and styles may change, an element may be drawn anew, and a request that
-was answered may be made again (a poll). The time is counted in answers of the page, so a slow machine
-gets longer. A data request still unanswered after 15 s counts as one the app keeps open; the routes
-read with one are listed (`open_requests` in the report and in `visits.json`).
+same, and no new request was made or is unanswered, for 2 s. Text, classes and styles may change, an
+element may be drawn anew, and a request that was answered may be made again (a poll). The time is
+counted in answers of the page, so a slow machine gets longer. A data request still unanswered after
+15 s counts as one the app keeps open; the routes read with one are listed (`open_requests` in the
+report and in `visits.json`).
 With hash routing a route opens inside the document already loaded: there is no load to wait for, the
 page before it stays on screen until the app has rendered the new one, and an app may drop the
 navigation. So the route must also have replaced what was on screen. One that did not, or that ends

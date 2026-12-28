@@ -39,7 +39,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pageRefs } from './lib/dom-refs.mjs';
 import { fragmentRoute, redactRouteUrl, redactUrl, sanitizeHar } from './lib/har.mjs';
-import { QUIET_ALONE_MS, QUIET_MS, settle, trackRequests, watchElements, within } from './lib/settle.mjs';
+import { settle, trackRequests, watchElements, within } from './lib/settle.mjs';
 
 const PARAM = /:(\w+)([+*?]?)/g;
 
@@ -144,7 +144,6 @@ async function open(page, url, { route, was, timeoutMs, routing, requests }) {
     redact: redactUrl,
     deadline,
     budgetMs: timeoutMs,
-    quietMs: inDocument ? QUIET_MS : QUIET_ALONE_MS,
     mustRender: inDocument && was !== asked,
     gaveUp: () => shown() === was,
   });

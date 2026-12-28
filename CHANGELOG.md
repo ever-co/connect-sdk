@@ -13,9 +13,9 @@ platform). Versions are released together.
   page before it was still on screen, its links were filed under the new route (`dom_never_allowed`
   on a route that has no such link) and the new route's own links were never checked. A page has
   settled when its elements and the URLs they point at stay the same and no new request is made or
-  unanswered, for 1 s in the document already loaded and for 2 s after a load. A hash route must also
-  have replaced the page on screen; one that did not is opened again in a fresh document and listed
-  as `reopened`, like one whose navigation the app dropped.
+  unanswered for 2 s. A hash route must also have replaced the page on screen; one that did not is
+  opened again in a fresh document and listed as `reopened`, like one whose navigation the app
+  dropped.
 - The retry of a hash route that failed is made in a fresh document. A document that never finished
   loading used to fail every route after it as well.
 - A page that never settles within `ui_page_timeout_s` is a fault after its one retry, naming what
