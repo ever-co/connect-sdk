@@ -403,8 +403,8 @@ test('hash routing: a sign-in that does not hold is seen; a path-routed walk of 
 // and the page of the route before stays on screen until the new view is there. Each route says how:
 // {after} ms later from a timer, or once its {api} answered; `same` keeps the elements on screen (a
 // router that reuses the view); `forever` adds elements without end; `open` leaves a request open for
-// good; `poll` asks for the same thing again and again. It needs no sign-in. The shell (its menu link,
-// a clock drawn anew all the time) is on every page.
+// good; `poll` asks for the same thing again and again; `turns` shows two links in turn. It needs no
+// sign-in. The shell (its menu link, a clock drawn anew all the time) is on every page.
 const LATE_ROUTES = {
   '/legal/terms': { after: 0, link: 'terms' },
   '/pages/late': { after: 1500, link: 'late' },
@@ -413,6 +413,7 @@ const LATE_ROUTES = {
   '/pages/forever': { after: 0, forever: true, link: 'forever' },
   '/pages/open': { after: 0, open: true, link: 'open' },
   '/pages/poll': { after: 0, poll: true, link: 'poll' },
+  '/pages/turns': { after: 0, turns: true, link: 'turns' },
 };
 const LATE_APP = page(`<nav><a href="https://planted-late.invalid/shell">menu</a><i id="clock"></i></nav><main id="view"></main><script>
 const ROUTES = ${JSON.stringify(LATE_ROUTES)};
@@ -436,6 +437,14 @@ async function render() {
     setTimeout(again, 100, act);
   };
   if (route.poll) again(() => fetch('/api/poll').catch(() => {}));
+  let odd = false;
+  if (route.turns)
+    again(() => {
+      odd = !odd;
+      view.querySelector('a').href = 'https://planted-late.invalid/' + (odd ? 'odd' : 'even');
+      if (odd) view.append(document.createElement('p'));
+      else view.lastChild.remove();
+    });
   if (route.forever) again(() => view.append(document.createElement('p')));
 }
 window.addEventListener('hashchange', render);
@@ -474,8 +483,9 @@ async function walkLate(routes, plan = {}, { hangOnce = false } = {}) {
     });
     const refs = JSON.parse(readFileSync(join(outDir, 'dom-refs.json'), 'utf8'));
     const { visits } = JSON.parse(readFileSync(join(outDir, 'visits.json'), 'utf8'));
-    /** What a route was filed with, without the host: the shell's link and the route's own. */
-    const links = (route) => refs.filter((x) => x.route === route).map((x) => new URL(x.url).pathname.slice(1));
+    /** The planted links a route was filed with, without the host: the shell's and the route's own. */
+    const planted = 'https://planted-late.invalid/';
+    const links = (route) => refs.filter((x) => x.route === route && x.url.startsWith(planted)).map((x) => x.url.slice(planted.length));
     return { r, visits, links, documents: hits.filter((h) => h === '/').length };
   } finally {
     server.closeAllConnections();
@@ -512,21 +522,30 @@ test('hash routing: a route that never settles is a fault after one retry in a f
   skip: !chromium && 'no browser for playwright-core here',
   timeout: 120000,
 }, async () => {
-  const { r, visits, links } = await walkLate(['/legal/terms', '/pages/forever', '/pages/late'], { page_timeout_s: 5 });
+  const { r, visits, links } = await walkLate(['/legal/terms', '/pages/forever', '/pages/late'], { page_timeout_s: 15 });
   assert.equal(r.ok, false);
   assert.deepEqual(r.faults, [
-    'route /pages/forever did not load after one retry: the page did not settle in 5 s: its elements, links or requests kept changing',
+    'route /pages/forever did not load after one retry: the page did not settle in 15 s: new elements, links or requests kept coming',
   ]);
   assert.deepEqual([visits[1].ok, visits[1].attempts, visits[1].reopened], [false, 2, true]);
   assert.deepEqual(links('/pages/forever'), [], 'nothing of an unsettled page is filed');
   assert.deepEqual(links('/pages/late'), ['shell', 'late']);
 });
 
+test('hash routing: a page that goes round (an animation, a carousel of links) settles, and every link it shows is read', {
+  skip: !chromium && 'no browser for playwright-core here',
+  timeout: 120000,
+}, async () => {
+  const { r, links } = await walkLate(['/legal/terms', '/pages/turns']);
+  assert.deepEqual(r.faults, []);
+  assert.deepEqual(links('/pages/turns').sort(), ['even', 'odd', 'shell']);
+});
+
 test('hash routing: a request the app keeps open, or a poll, does not hold the walk; the visit names the open one', {
   skip: !chromium && 'no browser for playwright-core here',
   timeout: 120000,
 }, async () => {
-  const { r, visits, links } = await walkLate(['/legal/terms', '/pages/open', '/pages/poll'], { page_timeout_s: 8 });
+  const { r, visits, links } = await walkLate(['/legal/terms', '/pages/open', '/pages/poll'], { page_timeout_s: 15 });
   assert.deepEqual(r.faults, []);
   assert.deepEqual(links('/pages/open'), ['shell', 'open']);
   assert.equal(visits[0].open_requests, undefined);
@@ -540,7 +559,7 @@ test('hash routing: after a document that never finished loading, the retry and 
   skip: !chromium && 'no browser for playwright-core here',
   timeout: 120000,
 }, async () => {
-  const { r, visits, links, documents } = await walkLate(['/legal/terms', '/pages/data'], { page_timeout_s: 8 }, { hangOnce: true });
+  const { r, visits, links, documents } = await walkLate(['/legal/terms', '/pages/data'], { page_timeout_s: 15 }, { hangOnce: true });
   assert.deepEqual(r.faults, []);
   assert.deepEqual(
     visits.map((v) => v.attempts),

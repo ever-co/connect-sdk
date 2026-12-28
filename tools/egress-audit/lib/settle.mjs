@@ -1,8 +1,8 @@
 // When a page of the browser walk is ready to be read. A page has settled once it has been quiet for
-// a while: the elements of every frame and the URLs they point at stayed the same, and no request was
-// started or is still unanswered. Text, classes and styles may change (a clock, a chart), an element
-// may be replaced by its like, and a request the page already had an answer to may be made again (a
-// poll).
+// a while: it showed nothing it had not shown before (the elements of every frame, the URLs they
+// point at), and no request is unanswered or was made for the first time. So text, classes and styles
+// may change, an animation may go round and a poll may go on, but a page that keeps showing or asking
+// for something new has not settled.
 //
 // Quiet is counted in samples the page itself answered, not in time that passed: a page that gets
 // little processor time answers late, so it is given longer.
@@ -67,12 +67,12 @@ export function trackRequests(page) {
 
 /**
  * Runs in the page (serialised by Playwright, so it uses nothing from this module): answers a
- * function that compares the elements of the body, open shadow roots included, with those of its last
- * call (same: like for like) and with those of its first (swapped: one is gone, another is there, and
- * not just in its place, as when a clock is drawn anew).
+ * function that looks at the elements of the body, open shadow roots included, and tells whether it
+ * saw them like this before (known), and whether elements of its first look made way for others
+ * (swapped; not just for their like, as when a clock is drawn anew).
  */
 function elementProbe() {
-  const read = () => {
+  const look = () => {
     const all = [];
     const visit = (root) => {
       for (const el of root.querySelectorAll('*')) {
@@ -81,22 +81,26 @@ function elementProbe() {
       }
     };
     visit(document.body ?? document);
-    const like = all.map((el) => `${el.localName} ${el.getAttribute('href') ?? el.getAttribute('src') ?? ''}`).join('\n');
+    // What it looks like, kept as a number: a big page may go through many states.
+    let like = all.length;
+    for (const el of all)
+      for (const c of `${el.localName} ${el.getAttribute('href') ?? el.getAttribute('src') ?? ''}\n`)
+        like = (Math.imul(like, 33) ^ c.charCodeAt(0)) >>> 0;
     return { all, like };
   };
-  const first = read();
-  const known = new Set(first.all);
-  let last = first.like;
+  const first = look();
+  const before = new Set(first.all);
+  const seen = new Set([first.like]);
   let swapped = false;
   return () => {
-    const now = read();
-    const same = now.like === last;
-    last = now.like;
-    if (!swapped && now.like !== first.like) {
-      const current = new Set(now.all);
-      swapped = first.all.some((el) => !current.has(el)) && now.all.some((el) => !known.has(el));
+    const { all, like } = look();
+    const known = seen.has(like);
+    seen.add(like);
+    if (!swapped && like !== first.like) {
+      const now = new Set(all);
+      swapped = first.all.some((el) => !now.has(el)) && all.some((el) => !before.has(el));
     }
-    return { same, swapped };
+    return { known, swapped };
   };
 }
 
@@ -111,7 +115,7 @@ export function watchElements(page) {
       if (probe?.handle) {
         const seen = await probe.handle.evaluate((sample) => sample());
         if (main && seen.swapped) swapped = true;
-        return seen.same;
+        return seen.known;
       }
       probes.set(frame, { handle: await frame.evaluateHandle(elementProbe) });
       return false;
@@ -124,10 +128,10 @@ export function watchElements(page) {
     }
   };
   return {
-    /** {same, swapped}: nothing changed since the last sample; the page of the first one is gone. */
+    /** {known, swapped}: every frame looks like it did before; the page of the first sample is gone. */
     async sample() {
-      const same = await Promise.all(page.frames().map(look));
-      return { same: same.every(Boolean), swapped };
+      const known = await Promise.all(page.frames().map(look));
+      return { known: known.every(Boolean), swapped };
     },
     dispose: () => Promise.all([...probes.values()].map((p) => p.handle?.dispose().catch(() => {}))),
   };
@@ -146,37 +150,58 @@ export async function within(promise, ms) {
   }
 }
 
+/** Counts for how long a page showed and asked for nothing new, and gathers its references in that time. */
+function quietTime(redact) {
+  const seen = new Set();
+  let asked = null;
+  let quiet = 0;
+  let refs = new Map();
+  let why = 'it did not answer';
+  return {
+    /** Takes one sample; answers the quiet time so far (ms). */
+    add({ known, found, made, waiting }) {
+      const links = JSON.stringify(found);
+      const still = known && seen.has(links) && made === asked && waiting.length === 0;
+      seen.add(links);
+      asked = made;
+      quiet = still ? quiet + TICK_MS : 0;
+      if (!still) refs = new Map();
+      for (const r of found) refs.set(JSON.stringify(r), r);
+      if (waiting.length > 0) why = `${waiting.length} request(s) unanswered, for example ${waiting[0].method} ${redact(waiting[0].url)}`;
+      else if (!still) why = 'new elements, links or requests kept coming';
+      return quiet;
+    },
+    refs: () => [...refs.values()],
+    /** What was last in the way of it. */
+    why: () => why,
+  };
+}
+
 /**
  * Waits until the page has settled. opts:
  *   requests   trackRequests(page)
  *   watch      watchElements(page), sampled before the navigation; by default one that starts here
  *   route, redact   as pageRefs takes them
  *   deadline, budgetMs   when to give up (ms since the epoch), and the time that gave (for the message)
- *   mustRender   a page that is quiet but did not replace the one before it is waited for longer
- *   gaveUp()   true when such a page is not going to (the app put the URL back)
- * Answers {refs, rendered, held[]}: the page's references as they were all through the quiet time,
- * whether it replaced the page of the watch's first sample, and the requests it keeps open ({method,
- * url}, not redacted). Throws when the page has not settled by the deadline.
+ *   toRender() true while the page is still to replace the one of the watch's first sample: a quiet
+ *              page that has not done so is waited for longer
+ * Answers {refs, rendered, held[]}: every reference the page had in the quiet time, whether it
+ * replaced the page of the watch's first sample, and the requests it keeps open ({method, url}, not
+ * redacted). Throws when the page has not settled by the deadline.
  */
 export async function settle(page, opts) {
-  const { requests, route, redact, deadline, budgetMs, mustRender = false, gaveUp = () => false } = opts;
-  const watch = opts.watch ?? watchElements(page);
+  const { requests, route, redact, deadline, budgetMs, toRender = () => false } = opts;
+  const { watch = watchElements(page) } = opts;
   const heldOpenMs = Math.min(HELD_OPEN_MS, budgetMs / 2);
-  let why = 'it did not answer';
-  let before = null;
-  let quiet = 0;
+  const time = quietTime(redact);
   try {
     while (Date.now() < deadline) {
-      const [elements, refs] = await within(Promise.all([watch.sample(), pageRefs(page, route, redact)]), deadline - Date.now());
+      const sample = Promise.all([watch.sample(), pageRefs(page, route, redact)]);
+      const [{ known, swapped }, found] = await within(sample, deadline - Date.now());
       const { made, waiting, held } = requests.state(heldOpenMs);
-      const now = `${made} ${JSON.stringify(refs)}`;
-      const still = elements.same && now === before && waiting.length === 0;
-      before = now;
-      quiet = still ? quiet + TICK_MS : 0;
-      if (waiting.length > 0) why = `${waiting.length} request(s) unanswered, for example ${waiting[0].method} ${redact(waiting[0].url)}`;
-      else if (!still) why = 'its elements, links or requests kept changing';
-      if (quiet >= QUIET_MS && (!mustRender || elements.swapped || quiet >= NOT_RENDERED_MS || gaveUp()))
-        return { refs, rendered: elements.swapped, held };
+      const quiet = time.add({ known, found, made, waiting });
+      const enough = !swapped && toRender() ? NOT_RENDERED_MS : QUIET_MS;
+      if (quiet >= enough) return { refs: time.refs(), rendered: swapped, held };
       await page.waitForTimeout(TICK_MS);
     }
   } catch (error) {
@@ -184,5 +209,5 @@ export async function settle(page, opts) {
   } finally {
     void watch.dispose(); // not awaited: a page that hangs answers this no more than the rest
   }
-  throw new Error(`the page did not settle in ${Math.round(budgetMs / 1000)} s: ${why}`);
+  throw new Error(`the page did not settle in ${Math.round(budgetMs / 1000)} s: ${time.why()}`);
 }

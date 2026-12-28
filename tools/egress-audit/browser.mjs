@@ -120,6 +120,9 @@ export function fillRoute(pattern, params) {
   return { path: path || '/', missing };
 }
 
+/** The requests a page keeps open, as its visit lists them: nothing when there is none. */
+const keptOpen = (held) => (held.length === 0 ? {} : { open_requests: [...new Set(held.map((r) => `${r.method} ${redactUrl(r.url)}`))] });
+
 /**
  * Opens a URL and waits until its page has settled, within timeoutMs. `was` is the route on screen
  * when a hash route is opened inside the document already loaded, else null (a document is loaded).
@@ -133,10 +136,10 @@ async function open(page, url, { route, was, timeoutMs, routing, requests }) {
   if (watch) await within(watch.sample(), timeoutMs);
   requests.begin({ document: watch === undefined });
   const res = await page.goto(url, { waitUntil: 'load', timeout: timeoutMs });
-  const status = res?.status() ?? 200;
+  const status = res ? res.status() : 200;
   if (status >= 500) throw new Error(`the page answered ${status}`);
   // A hash route opens in the same document (no load, no answer): the app routes it.
-  const inDocument = watch !== undefined && res === null;
+  const mustRender = watch !== undefined && res === null && was !== asked;
   const { refs, rendered, held } = await settle(page, {
     requests,
     watch,
@@ -144,16 +147,16 @@ async function open(page, url, { route, was, timeoutMs, routing, requests }) {
     redact: redactUrl,
     deadline,
     budgetMs: timeoutMs,
-    mustRender: inDocument && was !== asked,
-    gaveUp: () => shown() === was,
+    // Not when the app put the URL back: it dropped the navigation.
+    toRender: () => mustRender && shown() !== was,
   });
   const final = redactRouteUrl(page.url());
-  const open_requests = [...new Set(held.map((r) => `${r.method} ${redactUrl(r.url)}`))];
+  const final_path = routeOf(final, routing);
   return {
-    visit: { ok: true, status, final, final_path: routeOf(final, routing), ...(open_requests.length > 0 ? { open_requests } : {}) },
+    visit: { ok: true, status, final, final_path, ...keptOpen(held) },
     refs,
     // The page asked for is the one that was read, not the one it was asked from.
-    own: !inDocument || was === asked || rendered,
+    own: (!mustRender || rendered) && (was === asked || final_path !== was),
   };
 }
 
@@ -163,7 +166,6 @@ async function open(page, url, { route, was, timeoutMs, routing, requests }) {
  */
 async function visit(page, url, opts) {
   const { log, route, routing } = opts;
-  const asked = routeOf(redactRouteUrl(url), routing);
   let was = routing === 'hash' ? routeOf(redactRouteUrl(page.url()), routing) : null;
   let reopened = false;
   let last = 'no answer';
@@ -183,7 +185,7 @@ async function visit(page, url, opts) {
       // and that route's references would be filed under one that never rendered. Such a route is
       // opened again in a fresh document (about:blank first), so the app starts at it; one that
       // still ends where the page was is the app's own redirect, and is read as one.
-      if (was !== null && (!seen.own || (seen.visit.final_path === was && was !== asked))) {
+      if (!seen.own) {
         await fresh();
         seen = await open(page, url, { ...opts, was });
       }

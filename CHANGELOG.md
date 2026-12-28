@@ -12,10 +12,10 @@ platform). Versions are released together.
   hash route opens inside the loaded document, so there is no load to wait for: on a slow machine the
   page before it was still on screen, its links were filed under the new route (`dom_never_allowed`
   on a route that has no such link) and the new route's own links were never checked. A page has
-  settled when its elements and the URLs they point at stay the same and no new request is made or
-  unanswered for 2 s. A hash route must also have replaced the page on screen; one that did not is
-  opened again in a fresh document and listed as `reopened`, like one whose navigation the app
-  dropped.
+  settled when for 2 s it showed no elements or URLs it had not shown before, and no request was
+  unanswered or made for the first time. A hash route must also have replaced the page on screen;
+  one that did not is opened again in a fresh document and listed as `reopened`, like one whose
+  navigation the app dropped.
 - The retry of a hash route that failed is made in a fresh document. A document that never finished
   loading used to fail every route after it as well.
 - A page that never settles within `ui_page_timeout_s` is a fault after its one retry, naming what
@@ -29,9 +29,8 @@ platform). Versions are released together.
 
 ### Upgrading from 1.0.0-rc.11
 
-- Egress audit: a route that adds or removes elements without end now faults the run, naming the
-  route. Text, classes and styles may change, an element may be drawn anew, and the same request may
-  be made again and again (a poll).
+- Egress audit: a route that keeps showing or asking for something new now faults the run, naming the
+  route. An animation that goes round and a poll do not.
 - The browser walk takes as long as the product needs to render each route, instead of 500 ms.
 
 ## 1.0.0-rc.11 (2026-12-21)

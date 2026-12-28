@@ -230,9 +230,9 @@ so it never passes. A sign-in that does not hold (a route that ends on the sign-
 route list generated from a router (its `framework` and `entry`) is generated again in the run and
 a router route it lacks faults, and the report's `browser` section lists the routes that ended
 somewhere else than asked (`redirected`) and whether the route list was compared (`route_list`).
-A page is read once it has settled: the elements of every frame and the URLs they point at stayed the
-same, and no new request was made or is unanswered, for 2 s. Text, classes and styles may change, an
-element may be drawn anew, and a request that was answered may be made again (a poll). The time is
+A page is read once it has settled: for 2 s it showed nothing it had not shown before (the elements of
+every frame, the URLs they point at), and no request was unanswered or made for the first time. So
+text, classes and styles may change, an animation may go round and a poll may go on. The time is
 counted in answers of the page, so a slow machine gets longer. A data request still unanswered after
 15 s counts as one the app keeps open; the routes read with one are listed (`open_requests` in the
 report and in `visits.json`).
