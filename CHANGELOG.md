@@ -6,6 +6,33 @@ platform). Versions are released together.
 
 ## Unreleased
 
+### Fixed
+
+- Egress audit, browser walk: a page is read once it has settled, not 500 ms after it was opened. A
+  hash route opens inside the loaded document, so there is no load to wait for: on a slow machine the
+  page before it was still on screen, its links were filed under the new route (`dom_never_allowed`
+  on a route that has no such link) and the new route's own links were never checked. A page has
+  settled when for 2 s it showed no elements or URLs it had not shown before, and no request was
+  unanswered or made for the first time. A hash route must also have replaced the page on screen;
+  one that did not is opened again in a fresh document and listed as `reopened`, like one whose
+  navigation the app dropped.
+- The retry of a hash route that failed is made in a fresh document. A document that never finished
+  loading used to fail every route after it as well.
+- A page that never settles within `ui_page_timeout_s` is a fault after its one retry, naming what
+  kept it busy. It used to be read as it was.
+
+### Added
+
+- Egress audit: the report's `browser` section and `visits.json` list the routes read while a data
+  request was unanswered for 15 s (`open_requests`): one the app keeps open, or one too slow to wait
+  for.
+
+### Upgrading from 1.0.0-rc.11
+
+- Egress audit: a route that keeps showing or asking for something new now faults the run, naming the
+  route. An animation that goes round and a poll do not.
+- The browser walk takes as long as the product needs to render each route, instead of 500 ms.
+
 ## 1.0.0-rc.11 (2026-12-21)
 
 ### Added
